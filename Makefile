@@ -73,11 +73,13 @@ run: $(BIN_PATH)/$(BIN_NAME)
 	@echo "Running $(BIN_NAME):"
 	./$(BIN_PATH)/$(BIN_NAME)
 
-.SILENT: normal
-debug:
+debug-build:
 	cmake -B build -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
 	ln -sf build/compile_commands.json .
 	cmake --build build --target lilac -j 10
+
+.SILENT: debug
+debug : debug-build
 	@echo "Running $(BIN_NAME) (normal):"
 	ASAN_OPTIONS=$(ASAN_OPTS) ./build/lilac data/function.llc -g -o output.out
 
@@ -87,10 +89,7 @@ run-debug: debug
 	-./output.out; echo "Exit code: $$?"
 
 .SILENT: compiles
-compiles:
-	cmake -B build -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
-	ln -sf build/compile_commands.json .
-	cmake --build build/ --target lilac -j 10
+compiles : debug-build
 	@echo "Running $(BIN_NAME) (compiles):"
 	ASAN_OPTIONS=$(ASAN_OPTS) ./build/lilac data/compiles.llc -o output.out
 
@@ -100,12 +99,22 @@ run-compiles: compiles
 	-./output.out; echo "Exit code: $$?"
 
 .SILENT: parse
-parse:
-	cmake -B build -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
-	ln -sf build/compile_commands.json .
-	cmake --build build/ --target lilac -j 10
+parse: debug-build
 	@echo "Running $(BIN_NAME) (parse):"
 	ASAN_OPTIONS=$(ASAN_OPTS) ./build/lilac data/function.llc -p
+
+
+.PHONY: clean
+clean::
+	@echo "Deleting $(BIN_NAME) symlink"
+	@$(RM) $(BIN_NAME)
+	@echo "Deleting directories"
+	@$(RM) -r $(BUILD_PATH)
+	@$(RM) -r $(BIN_PATH)
+	@echo "Deleting outputs"
+	@$(RM) output.out
+	@$(RM) output
+	
 
 
 .PHONY: clean

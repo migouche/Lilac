@@ -6,7 +6,7 @@ func is_error (ResultFloat) -> int
     is_error(Ok(n)) = n;
 }
 
-func main (int) -> int
+func main void -> int
 {
-    main(_) = is_error(.Ok(3)); // Should return 3
+    is_error(.Ok(3)); // Should return 3
 }
