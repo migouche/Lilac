@@ -31,18 +31,15 @@ Lilac is a personal project built to explore how a real compiler comes together 
 
 ## Building
 
-The primary build path is CMake:
+The primary build path is CMake, but a Makefile is also provided to call CMake (I didn't really know how to use CMake when I started this project, so the Makefile is a holdover from that).:
 
 ```bash
 git clone https://github.com/migouche/Lilac.git
 cd Lilac
-cmake -B build
-cmake --build build --target lilac -j"$(nproc)"
+make build-debug
 ```
 
-This produces the `lilac` executable inside `build/`.
-
-There's also a plain `Makefile` for a quicker `g++`-based build (`make`), and a `make debug` target that builds through CMake with AddressSanitizer/UBSan/LeakSanitizer enabled for development.
+This will build the compiler in `./build/` and produce a binary at `./build/lilac`. The Makefile also provides a `make clean` target.
 
 ## Usage
 
@@ -158,15 +155,7 @@ Lilac/
 
 ## Testing
 
-The test suite is run through **Testudo**, a C++ test runner integrated via `TESTUDO_CUSTOM_MAKEFILE`: test definitions live under `tests/` as `.ttd` files, get compiled to shared-library test binaries, and are executed and reported through the `testudo` tool (with plain, colorized, and diff/track-over-time output modes).
-
-## Contributing
-
-This is a young project and still finding its shape, but issues, ideas, and pull requests are welcome — especially around getting `data/driver.llc` to compile.
-
-1. Fork the repository
-2. Create a branch for your change
-3. Open a pull request describing what changed and why
+The test suite is run through [**Testudo**](https://github.com/mgcuadrado/testudo), a C++ test runner integrated via `TESTUDO_CUSTOM_MAKEFILE`: test definitions live under `tests/` as `.ttd` files, get compiled to shared-library test binaries, and are executed and reported through the `testudo` tool (with plain, colorized, and diff/track-over-time output modes).
 
 ## License
 
