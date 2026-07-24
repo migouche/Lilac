@@ -1,7 +1,9 @@
 <div align="center">
 
-<h1 align="center"> <img src="docs/lilac.png" alt="Lilac" width="100" align="center" /> $${\color{#aaaaaa}\textbf{Lilac}}$$ </h1>
-# 🪻 Lilac
+<img src="https://capsule-render.vercel.app/api?type=waving&color=0:1a0033,50:5a189a,100:9d4edd&height=180&section=header&text=Lilac&fontSize=60&fontColor=e0aaff&animation=fadeIn&fontAlignY=35&desc=Functional%20Programming%20Language&descSize=20&descAlignY=55&descColor=c77dff"/>
+<br>
+<img src="docs/lilac.png" alt="Lilac" width="100px"/>
+
 ### *A programming language, built on LLVM and Clang*
 
 Lilac is a compiled programming language, implemented in C++23 on top of the [LLVM](https://llvm.org/) and [Clang](https://clang.llvm.org/) libraries. Source files (`.llc`) are parsed, lowered to LLVM IR, and compiled straight down to a native executable.
