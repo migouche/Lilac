@@ -83,7 +83,15 @@ func test_blocks void -> int {
     };
 }
 
+enum ResultFloat { Error, Ok(float) }
+
+func is_error (ResultFloat) -> int
+{
+    is_error(.Error) = 1;
+    is_error(.Ok(n)) = n;
+}
+
 func main void -> int
 {
-    main() = nested_ifs(4); // just to test that it works
+    main() = is_error(.Ok(0)); // just to test that it works
 }

@@ -3,7 +3,7 @@ enum ResultFloat { Error, Ok(float) }
 func is_error (ResultFloat) -> int
 {
     is_error(.Error) = 1;
-    is_error(Ok(n)) = n;
+    is_error(.Ok(n)) = n;
 }
 
 func main void -> int
