@@ -1,32 +1,48 @@
 //
-// Created by migouche on 9/7/2023.
+// One-pass tokenizer over an in-memory source buffer.
 //
 
-#ifndef LILAC_TOKENIZER_H
-#define LILAC_TOKENIZER_H
+#ifndef LILAC_LEXER_TOKENIZER_H
+#define LILAC_LEXER_TOKENIZER_H
 
+#include <cstddef>
+#include <expected>
+#include <string>
+#include <string_view>
 #include <vector>
-#include "token.h"
+
+#include "core/diagnostic.h"
+#include "lexer/token.h"
 
 namespace lilac {
 
-
-class Tokenizer
-{
-private:
-    std::vector<Token> tokens;
-    size_t index = 0;
+class Tokenizer {
 public:
+    Tokenizer(std::string_view source, std::string filename);
     explicit Tokenizer(const std::string& path);
+
+    // Returns the token `n` positions ahead, or nullptr at end of input.
+    [[nodiscard]] const Token* peek(std::size_t n = 0) const;
+
+    // Consumes and returns the next token, or a Diagnostic at end of input and
+    // on lexical errors.
+    std::expected<Token, Diagnostic> next();
 
     [[nodiscard]] bool end_of_tokens() const;
 
+    // Compatibility shims for the parser until it moves to peek()/next().
     Token get_token();
     [[nodiscard]] Token peek_token() const;
-    [[nodiscard]] Token peek_token(size_t) const;
-};
+    [[nodiscard]] Token peek_token(std::size_t n) const;
 
+private:
+    void scan(std::string_view source);
+
+    std::string filename_;
+    std::vector<Token> tokens_;
+    std::size_t index_ = 0;
+};
 
 }  // namespace lilac
 
-#endif //LILAC_TOKENIZER_H
+#endif  // LILAC_LEXER_TOKENIZER_H

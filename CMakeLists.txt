@@ -55,8 +55,7 @@ set(LILAC_LIB_SOURCES
     src/compiler/compiler.cpp
     src/compiler/llvm-primitives/llvmops.cpp
     src/core/diagnostic.cpp
-    src/lexer/filestream.cpp
-    src/lexer/lexerfunctions.cpp
+    src/lexer/source.cpp
     src/lexer/token.cpp
     src/lexer/tokenizer.cpp
     src/lexer/tokenkind.cpp

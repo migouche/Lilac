@@ -47,22 +47,22 @@ Parser::Parser(const std::string &path): tokenizer(std::make_unique<Tokenizer>(p
 std::expected<std::unique_ptr<ASTValue>, std::string> Parser::parse_value() {
     auto token = tokenizer->peek_token();
 
-    if (token.get_token_kind() == DOT) {
+    if (token.get_token_kind() == TokenKind::Dot) {
         tokenizer->get_token(); // consume '.'
         auto variant = tokenizer->get_token();
-        EXPECT(variant.get_token_kind() == IDENTIFIER, "Expected identifier after '.' for enum access");
+        EXPECT(variant.get_token_kind() == TokenKind::Identifier, "Expected identifier after '.' for enum access");
         
         std::vector<std::unique_ptr<ASTValue>> payload;
-        if (tokenizer->peek_token().get_token_kind() == OPEN_PARENS) {
+        if (tokenizer->peek_token().get_token_kind() == TokenKind::LeftParen) {
             tokenizer->get_token(); // consume '('
-            while (tokenizer->peek_token().get_token_kind() != CLOSE_PARENS) {
+            while (tokenizer->peek_token().get_token_kind() != TokenKind::RightParen) {
                 auto val = parse_value();
                 if (!val) return std::unexpected(val.error());
                 payload.push_back(std::move(*val));
 
-                if (tokenizer->peek_token().get_token_kind() == COMMA) {
+                if (tokenizer->peek_token().get_token_kind() == TokenKind::Comma) {
                     tokenizer->get_token();
-                } else if (tokenizer->peek_token().get_token_kind() != CLOSE_PARENS) {
+                } else if (tokenizer->peek_token().get_token_kind() != TokenKind::RightParen) {
                     return std::unexpected("Expected comma or ')' in enum payload");
                 }
             }
@@ -72,34 +72,34 @@ std::expected<std::unique_ptr<ASTValue>, std::string> Parser::parse_value() {
         return std::make_unique<EnumAccess>(variant.get_value(), std::move(payload));
     }
 
-    if (token.get_token_kind() == OPEN_SQUARE_BRACE) {
+    if (token.get_token_kind() == TokenKind::LeftBracket) {
         auto res = parse_tuple();
         if (res) return std::move(*res);
         return std::unexpected(res.error());
     }
     
-    if (token.get_info() == std::make_pair(KEYWORD, std::string("if"))) {
+    if (token.get_info() == std::make_pair(TokenKind::Keyword, std::string("if"))) {
         auto res = parse_if();
         if (res) return std::move(*res);
         return std::unexpected(res.error());
     }
 
-    if (token.get_token_kind() == OPEN_CURLEY_BRACE) {
+    if (token.get_token_kind() == TokenKind::LeftBrace) {
         auto res = parse_block();
         if (res) return std::move(*res);
         return std::unexpected(res.error());
     }
 
     // Function Call or Identifier or Literal
-    if (token.get_token_kind() == IDENTIFIER || token.is_primitive_operation()) {
-        if (tokenizer->peek_token(1).get_token_kind() == OPEN_PARENS) {
+    if (token.get_token_kind() == TokenKind::Identifier || token.is_primitive_operation()) {
+        if (tokenizer->peek_token(1).get_token_kind() == TokenKind::LeftParen) {
             auto res = parse_call();
             if (res) return std::move(*res);
             return std::unexpected(res.error());
         }
         
         // Variable
-        if (token.get_token_kind() == IDENTIFIER) {
+        if (token.get_token_kind() == TokenKind::Identifier) {
             tokenizer->get_token(); // consume
             if (!stack_has(token_stack, token.get_value())) {
                 return std::unexpected("Identifier '" + token.get_value() + "' not found in scope");
@@ -108,8 +108,8 @@ std::expected<std::unique_ptr<ASTValue>, std::string> Parser::parse_value() {
         }
     }
 
-    if (token.get_token_kind() == LITERAL || 
-        (token.get_token_kind() == KEYWORD && (token.get_value() == "true" || token.get_value() == "false"))) {
+    if (token.get_token_kind() == TokenKind::Literal || 
+        (token.get_token_kind() == TokenKind::Keyword && (token.get_value() == "true" || token.get_value() == "false"))) {
         tokenizer->get_token(); // consume
         return std::make_unique<Literal>(token);
     }
@@ -121,14 +121,14 @@ std::expected<std::unique_ptr<Tuple>, std::string> Parser::parse_tuple() {
     tokenizer->get_token(); // consume '['
     std::vector<std::unique_ptr<ASTValue>> elements;
     
-    while (tokenizer->peek_token().get_token_kind() != CLOSE_SQUARE_BRACE) {
+    while (tokenizer->peek_token().get_token_kind() != TokenKind::RightBracket) {
         auto val = parse_value();
         if (!val) return std::unexpected(val.error());
         elements.push_back(std::move(*val));
 
-        if (tokenizer->peek_token().get_token_kind() == COMMA) {
+        if (tokenizer->peek_token().get_token_kind() == TokenKind::Comma) {
             tokenizer->get_token();
-        } else if (tokenizer->peek_token().get_token_kind() != CLOSE_SQUARE_BRACE) {
+        } else if (tokenizer->peek_token().get_token_kind() != TokenKind::RightBracket) {
             return std::unexpected("Expected comma or ']' in tuple");
         }
     }
@@ -138,18 +138,18 @@ std::expected<std::unique_ptr<Tuple>, std::string> Parser::parse_tuple() {
 
 std::expected<std::unique_ptr<ASTIf>, std::string> Parser::parse_if() {
     tokenizer->get_token(); // consume 'if'
-    EXPECT(tokenizer->get_token().get_token_kind() == OPEN_PARENS, "Expected '(' after if");
+    EXPECT(tokenizer->get_token().get_token_kind() == TokenKind::LeftParen, "Expected '(' after if");
 
     auto condition = parse_value();
     if (!condition) return std::unexpected(condition.error());
 
-    EXPECT(tokenizer->get_token().get_token_kind() == CLOSE_PARENS, "Expected ')' after condition");
+    EXPECT(tokenizer->get_token().get_token_kind() == TokenKind::RightParen, "Expected ')' after condition");
 
     auto then_branch = parse_value();
     if (!then_branch) return std::unexpected(then_branch.error());
 
     auto else_token = tokenizer->get_token();
-    EXPECT(else_token.get_token_kind() == KEYWORD && else_token.get_value() == "else", "Expected 'else'");
+    EXPECT(else_token.get_token_kind() == TokenKind::Keyword && else_token.get_value() == "else", "Expected 'else'");
 
     auto else_branch = parse_value();
     if (!else_branch) return std::unexpected(else_branch.error());
@@ -161,17 +161,17 @@ std::expected<std::unique_ptr<FunctionCall>, std::string> Parser::parse_call() {
     auto name_token = tokenizer->get_token(); // consume name
     tokenizer->get_token(); // consume '('
     
-    std::string name = name_token.get_token_kind() == IDENTIFIER ? name_token.get_value() : get_string_from_token(name_token.get_token_kind());
+    std::string name = name_token.get_token_kind() == TokenKind::Identifier ? name_token.get_value() : std::string(to_string(name_token.get_token_kind()));
     std::vector<std::unique_ptr<ASTValue>> args;
 
-    while (tokenizer->peek_token().get_token_kind() != CLOSE_PARENS) {
+    while (tokenizer->peek_token().get_token_kind() != TokenKind::RightParen) {
         auto val = parse_value();
         if (!val) return std::unexpected(val.error());
         args.push_back(std::move(*val));
 
-        if (tokenizer->peek_token().get_token_kind() == COMMA) {
+        if (tokenizer->peek_token().get_token_kind() == TokenKind::Comma) {
             tokenizer->get_token();
-        } else if (tokenizer->peek_token().get_token_kind() != CLOSE_PARENS) {
+        } else if (tokenizer->peek_token().get_token_kind() != TokenKind::RightParen) {
             return std::unexpected("Expected comma or ')' in function call");
         }
     }
@@ -183,14 +183,14 @@ std::expected<std::unique_ptr<FunctionCall>, std::string> Parser::parse_call() {
 std::expected<std::unique_ptr<ASTDefinition>, std::string> Parser::parse_definition() {
     tokenizer->get_token(); // consume 'let'
     auto name_token = tokenizer->get_token();
-    EXPECT(name_token.get_token_kind() == IDENTIFIER, "Expected identifier for definition name");
+    EXPECT(name_token.get_token_kind() == TokenKind::Identifier, "Expected identifier for definition name");
     
-    EXPECT(tokenizer->get_token().get_token_kind() == EQUAL, "Expected '=' in definition");
+    EXPECT(tokenizer->get_token().get_token_kind() == TokenKind::Equal, "Expected '=' in definition");
 
     auto value = parse_value();
     if (!value) return std::unexpected(value.error());
 
-    EXPECT(tokenizer->get_token().get_token_kind() == SEMICOLON, "Expected ';' after definition");
+    EXPECT(tokenizer->get_token().get_token_kind() == TokenKind::Semicolon, "Expected ';' after definition");
 
     token_stack.back().push_back(name_token.get_value());
     bool is_global = token_stack.size() <= 1;
@@ -205,7 +205,7 @@ std::expected<std::unique_ptr<ASTBlock>, std::string> Parser::parse_block() {
     std::vector<std::unique_ptr<ASTDefinition>> definitions;
 
     // Parse definitions
-    while (tokenizer->peek_token().get_info() == std::make_pair(KEYWORD, std::string("let"))) {
+    while (tokenizer->peek_token().get_info() == std::make_pair(TokenKind::Keyword, std::string("let"))) {
         auto def = parse_definition();
         if (!def) return std::unexpected(def.error());
         definitions.push_back(std::move(*def));
@@ -216,7 +216,7 @@ std::expected<std::unique_ptr<ASTBlock>, std::string> Parser::parse_block() {
     if (!tail) return std::unexpected(tail.error());
 
     token_stack.pop_back();
-    EXPECT(tokenizer->get_token().get_token_kind() == CLOSE_CURLEY_BRACE, "Expected '}'");
+    EXPECT(tokenizer->get_token().get_token_kind() == TokenKind::RightBrace, "Expected '}'");
 
     return std::make_unique<ASTBlock>(std::move(definitions), std::move(*tail));
 }
@@ -231,34 +231,34 @@ std::expected<std::unique_ptr<FunctionDeclaration>, std::string> Parser::parse_f
     tokenizer->get_token(); // consume 'func'
 
     auto name_token = tokenizer->get_token();
-    EXPECT(name_token.get_token_kind() == IDENTIFIER, "Expected function name");
+    EXPECT(name_token.get_token_kind() == TokenKind::Identifier, "Expected function name");
 
     // simplified parsing for now, assuming standard structure
     // Domain
-    if (tokenizer->peek_token().get_token_kind() == OPEN_PARENS) tokenizer->get_token();
+    if (tokenizer->peek_token().get_token_kind() == TokenKind::LeftParen) tokenizer->get_token();
     
     std::vector<Token> domain;
-    while (tokenizer->peek_token().get_token_kind() == IDENTIFIER) {
+    while (tokenizer->peek_token().get_token_kind() == TokenKind::Identifier) {
         domain.push_back(tokenizer->get_token());
-        if (tokenizer->peek_token().get_token_kind() == COMMA) tokenizer->get_token();
+        if (tokenizer->peek_token().get_token_kind() == TokenKind::Comma) tokenizer->get_token();
         else break;
     }
-    if (tokenizer->peek_token().get_token_kind() == CLOSE_PARENS) tokenizer->get_token();
+    if (tokenizer->peek_token().get_token_kind() == TokenKind::RightParen) tokenizer->get_token();
 
-    EXPECT(tokenizer->get_token().get_token_kind() == get_multi_byte_token_kind("->"), "Expected '->'");
+    EXPECT(tokenizer->get_token().get_token_kind() == TokenKind::Arrow, "Expected '->'");
 
     // Codomain
-    if (tokenizer->peek_token().get_token_kind() == OPEN_PARENS) tokenizer->get_token(); // optional parens
+    if (tokenizer->peek_token().get_token_kind() == TokenKind::LeftParen) tokenizer->get_token(); // optional parens
     std::vector<Token> codomain;
-    while (tokenizer->peek_token().get_token_kind() == IDENTIFIER) {
+    while (tokenizer->peek_token().get_token_kind() == TokenKind::Identifier) {
         codomain.push_back(tokenizer->get_token());
-        if (tokenizer->peek_token().get_token_kind() == COMMA) tokenizer->get_token();
+        if (tokenizer->peek_token().get_token_kind() == TokenKind::Comma) tokenizer->get_token();
         else break;
     }
-    if (tokenizer->peek_token().get_token_kind() == CLOSE_PARENS) tokenizer->get_token(); // optional parens
+    if (tokenizer->peek_token().get_token_kind() == TokenKind::RightParen) tokenizer->get_token(); // optional parens
 
     // Body
-    EXPECT(tokenizer->get_token().get_token_kind() == OPEN_CURLEY_BRACE, "Expected '{' for function body");
+    EXPECT(tokenizer->get_token().get_token_kind() == TokenKind::LeftBrace, "Expected '{' for function body");
     
     // Register function name in current scope (global usually)
     token_stack.back().push_back(name_token.get_value());
@@ -266,13 +266,13 @@ std::expected<std::unique_ptr<FunctionDeclaration>, std::string> Parser::parse_f
 
     // Cases
     std::vector<FunctionCase> cases;
-    while (tokenizer->peek_token().get_token_kind() != CLOSE_CURLEY_BRACE) {
+    while (tokenizer->peek_token().get_token_kind() != TokenKind::RightBrace) {
         // Check for explicit case syntax: func_name( ...
         // We only consider it a case definition if the identifier matches the function name.
         bool is_explicit_case = false;
-        if (tokenizer->peek_token().get_token_kind() == IDENTIFIER) {
+        if (tokenizer->peek_token().get_token_kind() == TokenKind::Identifier) {
              if (tokenizer->peek_token().get_value() == name_token.get_value()) { // Must match function name
-                 if (tokenizer->peek_token(1).get_token_kind() == OPEN_PARENS) {
+                 if (tokenizer->peek_token(1).get_token_kind() == TokenKind::LeftParen) {
                      is_explicit_case = true;
                  }
              }
@@ -283,12 +283,12 @@ std::expected<std::unique_ptr<FunctionDeclaration>, std::string> Parser::parse_f
             tokenizer->get_token(); // consume '('
             
             std::vector<std::unique_ptr<ASTValue>> inputs;
-            while (tokenizer->peek_token().get_token_kind() != CLOSE_PARENS) {
+            while (tokenizer->peek_token().get_token_kind() != TokenKind::RightParen) {
                 auto pat = parse_pattern();
                 if (!pat) return std::unexpected(pat.error());
                 inputs.push_back(std::move(*pat));
 
-                if (tokenizer->peek_token().get_token_kind() == COMMA) tokenizer->get_token();
+                if (tokenizer->peek_token().get_token_kind() == TokenKind::Comma) tokenizer->get_token();
             }
             tokenizer->get_token(); // consume ')'
             
@@ -304,12 +304,12 @@ std::expected<std::unique_ptr<FunctionDeclaration>, std::string> Parser::parse_f
 
             // Also check for `where` clause? The prompt has `is_greater_than_seven(n) where(less_than(n, 8)) = false;`
             // Let's stick strictly to what was there or what's necessary right now:
-            EXPECT(tokenizer->get_token().get_token_kind() == EQUAL, "Expected '=' in function case");
+            EXPECT(tokenizer->get_token().get_token_kind() == TokenKind::Equal, "Expected '=' in function case");
             
             auto val = parse_value();
             if (!val) return std::unexpected(val.error());
 
-            EXPECT(tokenizer->get_token().get_token_kind() == SEMICOLON, "Expected ';' at end of case");
+            EXPECT(tokenizer->get_token().get_token_kind() == TokenKind::Semicolon, "Expected ';' at end of case");
             
             cases.push_back({std::move(inputs), std::move(*val)});
             token_stack.pop_back(); 
@@ -334,10 +334,10 @@ std::expected<std::unique_ptr<FunctionDeclaration>, std::string> Parser::parse_f
             // And then wrap it in a ASTBlock?
             // But ASTBlock usually corresponds to `{ ... }`.
             
-            if (tokenizer->peek_token().get_info() == std::make_pair(KEYWORD, std::string("let"))) {
+            if (tokenizer->peek_token().get_info() == std::make_pair(TokenKind::Keyword, std::string("let"))) {
                  // Inline block logic
                  std::vector<std::unique_ptr<ASTDefinition>> definitions;
-                 while (tokenizer->peek_token().get_info() == std::make_pair(KEYWORD, std::string("let"))) {
+                 while (tokenizer->peek_token().get_info() == std::make_pair(TokenKind::Keyword, std::string("let"))) {
                      auto def = parse_definition();
                      if (!def) return std::unexpected(def.error());
                      definitions.push_back(std::move(*def));
@@ -350,7 +350,7 @@ std::expected<std::unique_ptr<FunctionDeclaration>, std::string> Parser::parse_f
                  
                  // Check for optional semicolon after tail check
                  auto semi = tokenizer->peek_token();
-                 if (semi.get_token_kind() == SEMICOLON) {
+                 if (semi.get_token_kind() == TokenKind::Semicolon) {
                       tokenizer->get_token(); 
                  }
                  
@@ -364,7 +364,7 @@ std::expected<std::unique_ptr<FunctionDeclaration>, std::string> Parser::parse_f
                  if (!val) return std::unexpected(val.error());
 
                  auto semi = tokenizer->peek_token();
-                 if (semi.get_token_kind() == SEMICOLON) {
+                 if (semi.get_token_kind() == TokenKind::Semicolon) {
                       tokenizer->get_token(); 
                  } else {
                       return std::unexpected("Expected ';' after function body expression, got: " + semi.get_value());
@@ -382,37 +382,37 @@ std::expected<std::unique_ptr<FunctionDeclaration>, std::string> Parser::parse_f
 std::expected<std::unique_ptr<EnumDeclaration>, std::string> Parser::parse_enum() {
     tokenizer->get_token(); // consume 'enum'
     auto name_token = tokenizer->get_token();
-    EXPECT(name_token.get_token_kind() == IDENTIFIER, "Expected identifier for enum name");
+    EXPECT(name_token.get_token_kind() == TokenKind::Identifier, "Expected identifier for enum name");
 
-    EXPECT(tokenizer->get_token().get_token_kind() == OPEN_CURLEY_BRACE, "Expected '{' after enum name");
+    EXPECT(tokenizer->get_token().get_token_kind() == TokenKind::LeftBrace, "Expected '{' after enum name");
 
     std::vector<EnumVariant> variants;
-    while (tokenizer->peek_token().get_token_kind() != CLOSE_CURLEY_BRACE) {
+    while (tokenizer->peek_token().get_token_kind() != TokenKind::RightBrace) {
         auto variant_name = tokenizer->get_token();
-        EXPECT(variant_name.get_token_kind() == IDENTIFIER, "Expected identifier for enum variant");
+        EXPECT(variant_name.get_token_kind() == TokenKind::Identifier, "Expected identifier for enum variant");
 
         EnumVariant variant;
         variant.name = variant_name.get_value();
         known_enum_variants.insert(variant.name);
 
-        if (tokenizer->peek_token().get_token_kind() == OPEN_PARENS) {
+        if (tokenizer->peek_token().get_token_kind() == TokenKind::LeftParen) {
             tokenizer->get_token(); // consume '('
             auto payload_type = tokenizer->get_token();
-            EXPECT(payload_type.get_token_kind() == IDENTIFIER, "Expected identifier for enum payload type");
+            EXPECT(payload_type.get_token_kind() == TokenKind::Identifier, "Expected identifier for enum payload type");
             variant.payload_type = payload_type.get_value();
-            EXPECT(tokenizer->get_token().get_token_kind() == CLOSE_PARENS, "Expected ')' after enum payload type");
+            EXPECT(tokenizer->get_token().get_token_kind() == TokenKind::RightParen, "Expected ')' after enum payload type");
         }
 
         variants.push_back(variant);
 
-        if (tokenizer->peek_token().get_token_kind() == COMMA) {
+        if (tokenizer->peek_token().get_token_kind() == TokenKind::Comma) {
             tokenizer->get_token(); // consume ','
         } else {
             break;
         }
     }
 
-    EXPECT(tokenizer->get_token().get_token_kind() == CLOSE_CURLEY_BRACE, "Expected '}' after enum variants");
+    EXPECT(tokenizer->get_token().get_token_kind() == TokenKind::RightBrace, "Expected '}' after enum variants");
 
     return std::make_unique<EnumDeclaration>(name_token.get_value(), std::move(variants));
 }
@@ -444,22 +444,22 @@ ASTTree Parser::get_tree() {
 std::expected<std::unique_ptr<ASTValue>, std::string> Parser::parse_pattern() {
     auto token = tokenizer->peek_token();
 
-    if (token.get_token_kind() == DOT) {
+    if (token.get_token_kind() == TokenKind::Dot) {
         tokenizer->get_token(); // consume '.'
         auto variant = tokenizer->get_token();
-        EXPECT(variant.get_token_kind() == IDENTIFIER, "Expected identifier after '.' for enum pattern");
+        EXPECT(variant.get_token_kind() == TokenKind::Identifier, "Expected identifier after '.' for enum pattern");
         
         std::vector<std::unique_ptr<ASTValue>> payload;
-        if (tokenizer->peek_token().get_token_kind() == OPEN_PARENS) {
+        if (tokenizer->peek_token().get_token_kind() == TokenKind::LeftParen) {
             tokenizer->get_token(); // consume '('
-            while (tokenizer->peek_token().get_token_kind() != CLOSE_PARENS) {
+            while (tokenizer->peek_token().get_token_kind() != TokenKind::RightParen) {
                 auto val = parse_pattern();
                 if (!val) return std::unexpected(val.error());
                 payload.push_back(std::move(*val));
 
-                if (tokenizer->peek_token().get_token_kind() == COMMA) {
+                if (tokenizer->peek_token().get_token_kind() == TokenKind::Comma) {
                     tokenizer->get_token();
-                } else if (tokenizer->peek_token().get_token_kind() != CLOSE_PARENS) {
+                } else if (tokenizer->peek_token().get_token_kind() != TokenKind::RightParen) {
                     return std::unexpected("Expected comma or ')' in enum pattern payload");
                 }
             }
@@ -469,20 +469,20 @@ std::expected<std::unique_ptr<ASTValue>, std::string> Parser::parse_pattern() {
         return std::make_unique<EnumAccess>(variant.get_value(), std::move(payload));
     }
 
-    if (token.get_token_kind() == IDENTIFIER) {
+    if (token.get_token_kind() == TokenKind::Identifier) {
         if (known_enum_variants.contains(token.get_value())) {
             tokenizer->get_token(); // consume
             std::vector<std::unique_ptr<ASTValue>> payload;
-            if (tokenizer->peek_token().get_token_kind() == OPEN_PARENS) {
+            if (tokenizer->peek_token().get_token_kind() == TokenKind::LeftParen) {
                 tokenizer->get_token(); // consume '('
-                while (tokenizer->peek_token().get_token_kind() != CLOSE_PARENS) {
+                while (tokenizer->peek_token().get_token_kind() != TokenKind::RightParen) {
                     auto val = parse_pattern();
                     if (!val) return std::unexpected(val.error());
                     payload.push_back(std::move(*val));
 
-                    if (tokenizer->peek_token().get_token_kind() == COMMA) {
+                    if (tokenizer->peek_token().get_token_kind() == TokenKind::Comma) {
                         tokenizer->get_token();
-                    } else if (tokenizer->peek_token().get_token_kind() != CLOSE_PARENS) {
+                    } else if (tokenizer->peek_token().get_token_kind() != TokenKind::RightParen) {
                         return std::unexpected("Expected comma or ')' in enum pattern payload");
                     }
                 }
@@ -496,8 +496,8 @@ std::expected<std::unique_ptr<ASTValue>, std::string> Parser::parse_pattern() {
         return std::make_unique<Variable>(token);
     }
 
-    if (token.get_token_kind() == LITERAL || 
-        (token.get_token_kind() == KEYWORD && (token.get_value() == "true" || token.get_value() == "false"))) {
+    if (token.get_token_kind() == TokenKind::Literal || 
+        (token.get_token_kind() == TokenKind::Keyword && (token.get_value() == "true" || token.get_value() == "false"))) {
         tokenizer->get_token(); // consume
         return std::make_unique<Literal>(token);
     }
