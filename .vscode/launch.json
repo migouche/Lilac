@@ -5,7 +5,7 @@
             "name": "Debug Lilac",
             "type": "cppdbg",
             "request": "launch",
-            "program": "${workspaceFolder}/cmake-build-debug/lilac",
+            "program": "${workspaceFolder}/build/bin/lilac",
             "args": [
                 "data/function.llc",
                 "-g",
@@ -29,7 +29,7 @@
             "name": "Compiles",
             "type": "cppdbg",
             "request": "launch",
-            "program": "${workspaceFolder}/cmake-build-debug/lilac",
+            "program": "${workspaceFolder}/build/bin/lilac",
             "args": [
                 "data/compiles.llc",
                 "-o",            
@@ -54,7 +54,7 @@
             "name": "Lilac Parse",
             "type": "cppdbg",
             "request": "launch",
-            "program": "${workspaceFolder}/cmake-build-debug/lilac",
+            "program": "${workspaceFolder}/build/bin/lilac",
             "args": [
                 "data/function.llc",
                 "-p"

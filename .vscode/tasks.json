@@ -4,7 +4,7 @@
         {
             "label": "build",
             "type": "shell",
-            "command": "cmake --build cmake-build-debug --target lilac -j 10",
+            "command": "cmake --build build --target lilac -j 24",
             "group": {
                 "kind": "build",
                 "isDefault": true
@@ -12,7 +12,17 @@
             "problemMatcher": [
                 "$gcc"
             ],
-            "detail": "Build the project using CMake and generated build files in 'build/'"
+            "detail": "Build the project using the CMake debug preset in 'build/'"
+        },
+        {
+            "label": "build-tests",
+            "type": "shell",
+            "command": "cmake --build build -j 24",
+            "group": "build",
+            "problemMatcher": [
+                "$gcc"
+            ],
+            "detail": "Build the compiler and its tests"
         }
     ]
 }

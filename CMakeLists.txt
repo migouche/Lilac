@@ -1,70 +1,121 @@
-cmake_minimum_required(VERSION 3.11.0)
-cmake_policy(SET CMP0075 NEW)
+cmake_minimum_required(VERSION 3.24)
 
-project(Lilac)
+# C is enabled because LLVM's package config probes C headers (FindLibEdit).
+project(Lilac VERSION 0.1.0 LANGUAGES C CXX)
 
-if(UNIX AND NOT APPLE)
-    include_directories(~/local/include)
-endif ()
-
-#find_package(LLVM REQUIRED CONFIG)
+# ---------------------------------------------------------------------------
+# LLVM / Clang
+# ---------------------------------------------------------------------------
+# LLVM's config-version file matches major.minor, so request 23.1 and then
+# enforce the major version below (23.0/23.2 installs are API-incompatible).
+find_package(LLVM 23.1 REQUIRED CONFIG)
+if(NOT LLVM_VERSION_MAJOR EQUAL 23)
+    message(FATAL_ERROR
+        "Lilac targets the LLVM 23 C++ API, but LLVM ${LLVM_VERSION_STRING} was found. "
+        "Install LLVM/Clang 23 or point CMAKE_PREFIX_PATH at it.")
+endif()
 find_package(Clang REQUIRED CONFIG)
 
-message(STATUS "Found LLVM ${LLVM_PACKAGE_VERSION}")
+message(STATUS "Found LLVM ${LLVM_VERSION_STRING}")
 message(STATUS "Using LLVMConfig.cmake in: ${LLVM_DIR}")
-
-message(STATUS "Found Clang ${Clang_PACKAGE_VERSION}")
 message(STATUS "Using ClangConfig.cmake in: ${Clang_DIR}")
 
-set(LLVM_TARGETS_TO_BUILD "X86;x64" CACHE STRING "" FORCE)
-set(DLLVM_USE_LINDER lld)
-set(BUILD_SHARED_LIBS  ON)
-add_definitions(-DLLVM_DISABLE_EXP_DEBUGINFO_ITERATORS)
-set(LLVM_BUILD_SHARED_LIBS ON)
-
-
-message("llvm include: ${LLVM_INCLUDE_DIRS}")
-message("clang include: ${CLANG_INCLUDE_DIRS}")
-
-include_directories(include)
-include_directories(${LLVM_INCLUDE_DIRS})
-include_directories(libs)
-
-add_definitions(${CLANG_DEFINITIONS})
-
-file(GLOB_RECURSE SOURCE_FILES CONFIGURE_DEPENDS src/*.cpp include/*.h)
-
+# ---------------------------------------------------------------------------
+# Project-wide settings
+# ---------------------------------------------------------------------------
 set(CMAKE_CXX_STANDARD 23)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-add_link_options(-fsanitize=address,undefined,leak,signed-integer-overflow,bounds)
+option(LILAC_ENABLE_SANITIZERS "Build with AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
+option(LILAC_DEBUG_MODE "Enable verbose compiler tracing" OFF)
+option(LILAC_BUILD_TESTS "Build the unit and integration tests" ON)
+option(LILAC_WARNINGS_AS_ERRORS "Treat warnings as errors" OFF)
 
-add_executable(lilac src/main.cpp ${SOURCE_FILES})
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE Debug CACHE STRING "Build type" FORCE)
+endif()
 
-llvm_map_components_to_libnames(LLVM_LIBS
-        core
-        support
-        irreader
-        target
-        mc
-        X86
-        # Add other required components here
+# ---------------------------------------------------------------------------
+# Sources
+# ---------------------------------------------------------------------------
+set(LILAC_LIB_SOURCES
+    src/AST/ASTValues/astblock.cpp
+    src/AST/ASTValues/astif.cpp
+    src/AST/ASTValues/enumaccess.cpp
+    src/AST/ASTValues/functioncall.cpp
+    src/AST/ASTValues/literal.cpp
+    src/AST/ASTValues/tuple.cpp
+    src/AST/ASTValues/variable.cpp
+    src/AST/astdefinition.cpp
+    src/AST/asttree.cpp
+    src/AST/enumdeclaration.cpp
+    src/AST/functiondeclaration.cpp
+    src/compiler/compiler.cpp
+    src/compiler/llvm-primitives/llvmops.cpp
+    src/lexer/filestream.cpp
+    src/lexer/lexerfunctions.cpp
+    src/lexer/token.cpp
+    src/lexer/tokenizer.cpp
+    src/lexer/tokenkind.cpp
+    src/parser/parser.cpp
+    src/parser/parser_data.cpp
 )
 
-# Map Clang components to library names
-set(CLANG_LIBS
-        clangDriver
-        clangCodeGen
-        clangFrontend
-        clangLex
-        clangParse
-        # Add other required components here
+# ---------------------------------------------------------------------------
+# Targets
+# ---------------------------------------------------------------------------
+function(lilac_set_warnings target)
+    if(MSVC)
+        target_compile_options(${target} PRIVATE /W4)
+    else()
+        target_compile_options(${target} PRIVATE
+            -Wall
+            -Wextra
+            -Wpedantic
+            -Wshadow
+            -Wnon-virtual-dtor
+            -Woverloaded-virtual
+            -Wimplicit-fallthrough
+            -Wno-unused-parameter
+        )
+        if(LILAC_WARNINGS_AS_ERRORS)
+            target_compile_options(${target} PRIVATE -Werror)
+        endif()
+    endif()
+endfunction()
+
+add_library(lilac_core STATIC ${LILAC_LIB_SOURCES})
+add_library(Lilac::Core ALIAS lilac_core)
+
+target_include_directories(lilac_core
+    PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/libs
 )
 
-message(STATUS "LLVM_LIBS: ${LLVM_LIBS}")
-message(STATUS "CLANG_LIBS: ${CLANG_LIBS}")
+target_compile_features(lilac_core PUBLIC cxx_std_23)
+target_compile_definitions(lilac_core PUBLIC LLVM_DISABLE_EXP_DEBUGINFO_ITERATORS)
 
-# Ensure no duplicate libraries are linked
-list(REMOVE_DUPLICATES LLVM_LIBS)
-list(REMOVE_DUPLICATES CLANG_LIBS)
+if(LILAC_DEBUG_MODE)
+    target_compile_definitions(lilac_core PUBLIC LILAC_DEBUG_MODE)
+endif()
 
-target_link_libraries(lilac LLVM clang-cpp)
+target_link_libraries(lilac_core PUBLIC LLVM clang-cpp)
+lilac_set_warnings(lilac_core)
+
+if(LILAC_ENABLE_SANITIZERS)
+    set(LILAC_SANITIZER_FLAGS -fsanitize=address,undefined -fno-omit-frame-pointer)
+    target_compile_options(lilac_core PUBLIC ${LILAC_SANITIZER_FLAGS})
+    target_link_options(lilac_core PUBLIC ${LILAC_SANITIZER_FLAGS})
+endif()
+
+add_executable(lilac src/main.cpp)
+target_link_libraries(lilac PRIVATE Lilac::Core)
+lilac_set_warnings(lilac)
+set_target_properties(lilac PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin
+)
+
+install(TARGETS lilac RUNTIME DESTINATION bin)

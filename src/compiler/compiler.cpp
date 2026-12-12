@@ -73,7 +73,7 @@ Compiler::Compiler(const std::vector <std::string>& files, const std::string& ou
     std::string error;
     llvm::StringRef target_triple_ref(target_triple);
 
-    const llvm::Target* target = llvm::TargetRegistry::lookupTarget(target_triple_ref, error);
+    const llvm::Target* target = llvm::TargetRegistry::lookupTarget(llvm::Triple(target_triple), error);
     if (!target) {
         llvm::errs() << error;
         return;
@@ -82,7 +82,7 @@ Compiler::Compiler(const std::vector <std::string>& files, const std::string& ou
     llvm::TargetOptions opt;
 
     auto rm = std::optional<llvm::Reloc::Model>();
-    llvm::Triple triple(target_triple);   
+    llvm::Triple triple(target_triple);
     const std::unique_ptr<llvm::TargetMachine> targetMachine (target->createTargetMachine(triple, "generic", "", opt, rm));
 
     // mem input stream

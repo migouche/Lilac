@@ -1,135 +1,86 @@
-CXX ?= g++
+ifeq ($(origin CXX),default)
+CXX := clang++
+endif
+LLVM_CONFIG ?= llvm-config
 
-# path #
-SRC_PATH = src
-BUILD_PATH = build
-BIN_PATH = $(BUILD_PATH)/bin
+BUILD_DIR := build
+OBJ_DIR := $(BUILD_DIR)/obj
+BIN_DIR := $(BUILD_DIR)/bin
+BIN := $(BIN_DIR)/lilac
 
-# executable #
-BIN_NAME = lilac
+# ---------------------------------------------------------------------------
+# Installed LLVM must match the API this project is written against.
+# ---------------------------------------------------------------------------
+LLVM_VERSION := $(shell $(LLVM_CONFIG) --version 2>/dev/null)
+LLVM_MAJOR := $(word 1,$(subst ., ,$(LLVM_VERSION)))
+ifeq ($(strip $(LLVM_MAJOR)),)
+$(error $(LLVM_CONFIG) not found; install LLVM 23 development packages)
+endif
+ifneq ($(LLVM_MAJOR),23)
+$(error Installed LLVM is $(LLVM_VERSION); Lilac requires LLVM 23.x)
+endif
 
-# extensions #
-SRC_EXT = cpp
+# ---------------------------------------------------------------------------
+# Sources and flags
+# ---------------------------------------------------------------------------
+SOURCES := $(shell find src -name '*.cpp' ! -name 'main.cpp' | sort)
+MAIN_SOURCE := src/main.cpp
+OBJECTS := $(SOURCES:src/%.cpp=$(OBJ_DIR)/%.o)
+MAIN_OBJECT := $(OBJ_DIR)/main.o
+DEPS := $(OBJECTS:.o=.d) $(MAIN_OBJECT:.o=.d)
 
-# code lists #
-# Find all source files in the source directory, sorted by
-# most recently modified
-SOURCES = $(shell find $(SRC_PATH) -name '*.$(SRC_EXT)' | sort -k 1nr | cut -f2-)
-# Set the object file names, with the source directory stripped
-# from the path, and the build path prepended in its place
-OBJECTS = $(SOURCES:$(SRC_PATH)/%.$(SRC_EXT)=$(BUILD_PATH)/%.o)
-# Set the dependency files that will be used to add header dependencies
-DEPS = $(OBJECTS:.o=.d)
-#need to link keystone
-# flags #
-COMPILE_FLAGS = -std=c++23 -Wall -Wextra -g
-INCLUDES = -I include/ -I /usr/local/include -I $(HOME)/local/include
-# Space-separated pkg-config libraries used by this project
-LIBS = -lkeystone #-L /usr/local/lib -L $(HOME)/local/lib
+LLVM_CXXFLAGS := $(filter-out -std=% -fno-exceptions,$(shell $(LLVM_CONFIG) --cxxflags))
+LLVM_LDFLAGS := $(shell $(LLVM_CONFIG) --ldflags)
+LLVM_LIBS := $(shell $(LLVM_CONFIG) --link-shared --libs)
 
-ASAN_OPTS = detect_leaks=1:strict_string_checks=1:detect_stack_use_after_return=1:check_initialization_order=1:strict_init_order=1
+CPPFLAGS += -Iinclude -Ilibs $(LLVM_CXXFLAGS) -DLLVM_DISABLE_EXP_DEBUGINFO_ITERATORS
+CXXFLAGS ?= -O2 -g
+CXXFLAGS += -std=c++23 -fexceptions -Wall -Wextra -Wpedantic -Wshadow \
+            -Wnon-virtual-dtor -Woverloaded-virtual \
+            -Wimplicit-fallthrough -Wno-unused-parameter
+LDFLAGS += $(LLVM_LDFLAGS)
+LDLIBS += $(LLVM_LIBS) -lclang-cpp
 
-.PHONY: default_target
-default_target: release
+ifeq ($(DEBUG),1)
+CXXFLAGS += -O0 -g3
+endif
 
-.PHONY: release
-release: export CXXFLAGS := $(CXXFLAGS) $(COMPILE_FLAGS)
-release: dirs
-	@$(MAKE) all
+ifeq ($(SANITIZE),1)
+SANITIZER_FLAGS := -fsanitize=address,undefined -fno-omit-frame-pointer
+CXXFLAGS += $(SANITIZER_FLAGS)
+LDFLAGS += $(SANITIZER_FLAGS)
+endif
 
-.PHONY: dirs
-dirs:
-	@echo "Creating directories"
-	@mkdir -p $(dir $(OBJECTS))
-	@mkdir -p $(BIN_PATH)
+# ---------------------------------------------------------------------------
+# Build
+# ---------------------------------------------------------------------------
+.PHONY: all debug release test run clean format
 
+all: $(BIN)
 
+release: all
 
-# checks the executable and symlinks to the output
-.PHONY: all
-all: $(BIN_PATH)/$(BIN_NAME)
-	@echo "Making symlink: $(BIN_NAME) -> $<"
-	@$(RM) $(BIN_NAME)
-	#@ln -s $(BIN_PATH)/$(BIN_NAME) $(BIN_NAME)
+debug:
+	$(MAKE) DEBUG=1 all
 
-# Creation of the executable
-$(BIN_PATH)/$(BIN_NAME): $(OBJECTS)
-	@echo "Linking: $@"
-	$(CXX) $(OBJECTS) -o $@ ${LIBS}
+$(BIN): $(OBJECTS) $(MAIN_OBJECT)
+	@mkdir -p $(dir $@)
+	$(CXX) $(OBJECTS) $(MAIN_OBJECT) -o $@ $(LDFLAGS) $(LDLIBS)
 
-# Add dependency files, if they exist
+$(OBJ_DIR)/%.o: src/%.cpp
+	@mkdir -p $(dir $@)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -MMD -MP -c $< -o $@
+
 -include $(DEPS)
 
-# Source file rules
-# After the first compilation they will be joined with the rules from the
-# dependency files to provide header dependencies
-$(BUILD_PATH)/%.o: $(SRC_PATH)/%.$(SRC_EXT)
-	@echo "Compiling: $< -> $@"
-	$(CXX) $(CXXFLAGS) $(INCLUDES) -MP -MMD -c $< -o $@
+test: all
+	@$(BIN) --help > /dev/null
 
-.SILENT: run
-run: $(BIN_PATH)/$(BIN_NAME)
-	make -s
-	@echo "Running $(BIN_NAME):"
-	./$(BIN_PATH)/$(BIN_NAME)
+run: all
+	$(BIN) data/function.llc -o $(BUILD_DIR)/output.out
 
-debug-build:
-	cmake -B build -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
-	ln -sf build/compile_commands.json .
-	cmake --build build --target lilac -j 10
+clean:
+	rm -rf $(BUILD_DIR) build-release build-asan build-clang
 
-.SILENT: debug
-debug : debug-build
-	@echo "Running $(BIN_NAME) (normal):"
-	ASAN_OPTIONS=$(ASAN_OPTS) ./build/lilac data/function.llc -g -o output.out
-
-.SILENT: run-normal
-run-debug: debug
-	@echo "Running output.out:"
-	-./output.out; echo "Exit code: $$?"
-
-.SILENT: compiles
-compiles : debug-build
-	@echo "Running $(BIN_NAME) (compiles):"
-	ASAN_OPTIONS=$(ASAN_OPTS) ./build/lilac data/compiles.llc -o output.out
-
-.SILENT: run-compiles
-run-compiles: compiles
-	@echo "Running output.out:"
-	-./output.out; echo "Exit code: $$?"
-
-.SILENT: parse
-parse: debug-build
-	@echo "Running $(BIN_NAME) (parse):"
-	ASAN_OPTIONS=$(ASAN_OPTS) ./build/lilac data/function.llc -p
-
-
-.PHONY: clean
-clean::
-	@echo "Deleting $(BIN_NAME) symlink"
-	@$(RM) $(BIN_NAME)
-	@echo "Deleting directories"
-	@$(RM) -r $(BUILD_PATH)
-	@$(RM) -r $(BIN_PATH)
-	@echo "Deleting outputs"
-	@$(RM) output.out
-	@$(RM) output
-	
-
-
-.PHONY: clean
-clean::
-	@echo "Deleting $(BIN_NAME) symlink"
-	@$(RM) $(BIN_NAME)
-	@echo "Deleting directories"
-	@$(RM) -r $(BUILD_PATH)
-	@$(RM) -r $(BIN_PATH)
-	@echo "Deleting outputs"
-	@$(RM) output.out
-	@$(RM) output
-	
-
-SHAREDLIBNAME = lilac.so
-EXENAME = lilac
-
-include TESTUDO_CUSTOM_MAKEFILE
+format:
+	clang-format -i $(SOURCES) $(MAIN_SOURCE) $(shell find include -name '*.h')
