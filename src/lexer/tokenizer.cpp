@@ -186,11 +186,13 @@ void Tokenizer::scan(const std::string_view source) {
             continue;
         }
 
-        tokens_.emplace_back(
+            tokens_.emplace_back(
             TokenKind::Error,
             "unexpected character '" + std::string(1, current) + "'", location);
         advance();
     }
+
+    end_location_ = SourceLocation{filename_, line, column};
 }
 
 const Token* Tokenizer::peek(const std::size_t n) const {
@@ -204,7 +206,7 @@ std::expected<Token, Diagnostic> Tokenizer::next() {
     if (index_ >= tokens_.size()) {
         return std::unexpected(Diagnostic{
             Severity::Error,
-            SourceLocation{filename_, 1, 1},
+            end_location_,
             "unexpected end of input",
         });
     }
@@ -221,21 +223,5 @@ std::expected<Token, Diagnostic> Tokenizer::next() {
 }
 
 bool Tokenizer::end_of_tokens() const { return index_ >= tokens_.size(); }
-
-Token Tokenizer::get_token() {
-    if (end_of_tokens()) {
-        throw std::runtime_error("unexpected end of input");
-    }
-    return tokens_[index_++];
-}
-
-Token Tokenizer::peek_token() const { return peek_token(0); }
-
-Token Tokenizer::peek_token(const std::size_t n) const {
-    if (index_ + n >= tokens_.size()) {
-        throw std::runtime_error("unexpected end of input");
-    }
-    return tokens_[index_ + n];
-}
 
 }  // namespace lilac

@@ -1,12 +1,7 @@
 //
 // Created by migouche on 11/14/2023.
 //
-#include <atomic>
-#include <filesystem>
-#include <fstream>
 #include <iostream>
-#include <random>
-#include <stdexcept>
 #include <string>
 
 #include <llvm/IR/LLVMContext.h>
@@ -38,38 +33,6 @@ namespace lilac {
 
 namespace {
 
-// Writes source text to a uniquely named temporary file and removes it again.
-// This is a bridge until the lexer/parser take an in-memory buffer directly.
-class ScopedSourceFile {
-public:
-    explicit ScopedSourceFile(std::string_view source) {
-        static std::atomic<unsigned> counter{0};
-        const auto nonce = std::random_device{}();
-        path_ = std::filesystem::temp_directory_path() /
-                ("lilac-" + std::to_string(nonce) + "-" +
-                 std::to_string(counter++) + ".llc");
-
-        std::ofstream out(path_, std::ios::binary);
-        out.write(source.data(), static_cast<std::streamsize>(source.size()));
-        if (!out) {
-            throw std::runtime_error("cannot write temporary source file");
-        }
-    }
-
-    ~ScopedSourceFile() {
-        std::error_code ec;
-        std::filesystem::remove(path_, ec);
-    }
-
-    ScopedSourceFile(const ScopedSourceFile&) = delete;
-    ScopedSourceFile& operator=(const ScopedSourceFile&) = delete;
-
-    [[nodiscard]] const std::filesystem::path& path() const { return path_; }
-
-private:
-    std::filesystem::path path_;
-};
-
 Diagnostic make_error(std::string_view filename, std::string message) {
     return Diagnostic{Severity::Error,
                       SourceLocation{std::string(filename), 1, 1},
@@ -80,13 +43,8 @@ Diagnostic make_error(std::string_view filename, std::string message) {
 
 std::expected<ASTTree, Diagnostic> parse_source(std::string_view source,
                                                 std::string_view filename) {
-    try {
-        ScopedSourceFile file(source);
-        Parser parser(file.path().string());
-        return parser.get_tree();
-    } catch (const std::exception& e) {
-        return std::unexpected(make_error(filename, e.what()));
-    }
+    Parser parser(source, std::string(filename));
+    return parser.parse();
 }
 
 std::expected<CompiledModule, Diagnostic> compile_source_to_module(
@@ -122,7 +80,12 @@ Compiler::Compiler(const std::vector<std::string>& files, const std::string& out
     std::vector<ASTTree> trees;
     for (const auto& file : files) {
         Parser parser(file);
-        trees.push_back(parser.get_tree());
+        auto tree = parser.parse();
+        if (!tree) {
+            std::cerr << tree.error().to_string() << std::endl;
+            return;
+        }
+        trees.push_back(std::move(*tree));
     }
 
     for (const auto& tree : trees) {

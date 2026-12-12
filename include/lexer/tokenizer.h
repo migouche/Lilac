@@ -30,10 +30,11 @@ public:
 
     [[nodiscard]] bool end_of_tokens() const;
 
-    // Compatibility shims for the parser until it moves to peek()/next().
-    Token get_token();
-    [[nodiscard]] Token peek_token() const;
-    [[nodiscard]] Token peek_token(std::size_t n) const;
+    // Location just past the last scanned character, used for end-of-input
+    // diagnostics.
+    [[nodiscard]] const SourceLocation& end_location() const {
+        return end_location_;
+    }
 
 private:
     void scan(std::string_view source);
@@ -41,6 +42,7 @@ private:
     std::string filename_;
     std::vector<Token> tokens_;
     std::size_t index_ = 0;
+    SourceLocation end_location_;
 };
 
 }  // namespace lilac

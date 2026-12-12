@@ -130,6 +130,8 @@ if(LILAC_BUILD_TESTS)
     file(GLOB_RECURSE LILAC_TEST_SOURCES CONFIGURE_DEPENDS tests/unit/*.cpp)
     add_executable(lilac_tests ${LILAC_TEST_SOURCES})
     target_link_libraries(lilac_tests PRIVATE Lilac::Core GTest::gtest_main)
+    target_compile_definitions(lilac_tests PRIVATE
+        LILAC_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
     lilac_set_warnings(lilac_tests)
     set_target_properties(lilac_tests PROPERTIES
         RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin

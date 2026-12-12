@@ -82,7 +82,7 @@ $(TEST_BIN): $(OBJECTS) $(TEST_OBJECTS)
 
 $(OBJ_DIR)/tests/%.o: tests/%.cpp
 	@mkdir -p $(dir $@)
-	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -MMD -MP -c $< -o $@
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -DLILAC_SOURCE_DIR='"$(CURDIR)"' -MMD -MP -c $< -o $@
 
 -include $(DEPS)
 

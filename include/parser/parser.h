@@ -5,17 +5,20 @@
 #ifndef LILAC_PARSER_H
 #define LILAC_PARSER_H
 
-#include <memory>
+#include <cstddef>
 #include <expected>
-#include <vector>
+#include <memory>
+#include <string>
+#include <string_view>
 #include <unordered_set>
+#include <vector>
 
-#include "lexer/tokenizer.h"
 #include "AST/asttree.h"
+#include "core/diagnostic.h"
+#include "lexer/tokenizer.h"
 
 namespace lilac {
 
-// Forward declarations
 class FunctionDeclaration;
 class EnumDeclaration;
 class FunctionCall;
@@ -25,30 +28,49 @@ class Tuple;
 class ASTIf;
 class ASTBlock;
 
-
-class Parser
-{
-private:
-    std::unique_ptr<Tokenizer> tokenizer;
-    std::expected<std::unique_ptr<FunctionDeclaration>, std::string> parse_function();
-    std::expected<std::unique_ptr<EnumDeclaration>, std::string> parse_enum();
-    std::expected<std::unique_ptr<FunctionCall>, std::string> parse_call();
-    std::expected<std::unique_ptr<ASTDefinition>, std::string> parse_definition();
-    std::expected<std::unique_ptr<ASTValue>, std::string> parse_value();
-    std::expected<std::unique_ptr<ASTValue>, std::string> parse_pattern();
-    std::expected<std::unique_ptr<Tuple>, std::string> parse_tuple();
-    std::expected<std::unique_ptr<ASTIf>, std::string> parse_if();
-    std::expected<std::unique_ptr<ASTBlock>, std::string> parse_block();
-
-    std::vector<std::vector<std::string>> token_stack;
-    std::unordered_set<std::string> known_enum_variants;
-
+// Recursive-descent parser for one translation unit. Errors never print: every
+// failure is returned as a Diagnostic carrying the offending source location.
+class Parser {
 public:
+    Parser(std::string_view source, std::string filename);
+    explicit Parser(const std::string& path);
 
-    explicit Parser(const std::string&);
-    ASTTree get_tree() ;
+    std::expected<ASTTree, Diagnostic> parse();
+
+private:
+    [[nodiscard]] const Token* peek(std::size_t n = 0) const;
+    [[nodiscard]] bool at(TokenKind kind, std::size_t n = 0) const;
+    [[nodiscard]] bool at_keyword(std::string_view keyword,
+                                  std::size_t n = 0) const;
+
+    std::expected<Token, Diagnostic> advance();
+    std::expected<Token, Diagnostic> expect(TokenKind kind,
+                                            std::string_view what);
+    std::expected<Token, Diagnostic> expect_keyword(std::string_view keyword);
+    std::expected<Token, Diagnostic> expect_identifier(std::string_view what);
+
+    [[nodiscard]] static Diagnostic make_error(const Token& token,
+                                               std::string message);
+    [[nodiscard]] Diagnostic error_here(std::string message) const;
+    [[nodiscard]] Diagnostic eof_error(std::string message) const;
+
+    std::expected<std::unique_ptr<FunctionDeclaration>, Diagnostic>
+    parse_function();
+    std::expected<std::unique_ptr<EnumDeclaration>, Diagnostic> parse_enum();
+    std::expected<std::unique_ptr<FunctionCall>, Diagnostic> parse_call();
+    std::expected<std::unique_ptr<ASTDefinition>, Diagnostic>
+    parse_definition();
+    std::expected<std::unique_ptr<ASTValue>, Diagnostic> parse_value();
+    std::expected<std::unique_ptr<ASTValue>, Diagnostic> parse_pattern();
+    std::expected<std::unique_ptr<Tuple>, Diagnostic> parse_tuple();
+    std::expected<std::unique_ptr<ASTIf>, Diagnostic> parse_if();
+    std::expected<std::unique_ptr<ASTBlock>, Diagnostic> parse_block();
+
+    Tokenizer tokenizer_;
+    std::vector<std::vector<std::string>> token_stack_;
+    std::unordered_set<std::string> known_enum_variants_;
 };
 
 }  // namespace lilac
 
-#endif //LILAC_PARSER_H
+#endif  // LILAC_PARSER_H

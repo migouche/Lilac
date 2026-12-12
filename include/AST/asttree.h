@@ -5,6 +5,7 @@
 #ifndef LILAC_AST_H
 #define LILAC_AST_H
 
+#include <cstddef>
 #include <memory>
 #include <vector>
 #include <variant>
@@ -19,8 +20,9 @@ namespace lilac {
 
 class ASTTree
 {
+public:
     using TopLevelDeclaration = std::variant<std::unique_ptr<FunctionDeclaration>, std::unique_ptr<ASTDefinition>, std::unique_ptr<EnumDeclaration>>;
-    private:
+private:
     std::vector<TopLevelDeclaration> children = {};
 public:
     void add_child(std::unique_ptr<FunctionDeclaration>);
@@ -33,6 +35,12 @@ public:
     ASTTree();
     explicit ASTTree(std::vector<TopLevelDeclaration>);
     void codegen(ParserData&) const;
+
+    [[nodiscard]] std::size_t size() const { return children.size(); }
+    [[nodiscard]] bool empty() const { return children.empty(); }
+    [[nodiscard]] const TopLevelDeclaration& at(std::size_t index) const {
+        return children.at(index);
+    }
 };
 
 

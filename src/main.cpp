@@ -46,8 +46,12 @@ int main(const int argc, char** argv) {
         if (parse) {
             for (const auto& file : input_files) {
                 Parser parser(file);
-                auto tree = parser.get_tree();
-                tree.print(std::cout);
+                auto tree = parser.parse();
+                if (!tree) {
+                    std::cerr << tree.error().to_string() << std::endl;
+                    return 1;
+                }
+                tree->print(std::cout);
             }
         } else {
             Compiler compiler(input_files, output_file, O, debug);
