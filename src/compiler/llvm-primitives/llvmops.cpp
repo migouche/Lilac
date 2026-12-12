@@ -3,6 +3,8 @@
 //
 #include "compiler/llvm-primitives/llvmops.h"
 
+namespace lilac {
+
 std::map<std::string, llvm::Function*> LLVMOps::primitive_functions;
 
 using BinaryOpMethod = llvm::Value* (llvm::IRBuilder<llvm::ConstantFolder, llvm::IRBuilderDefaultInserter>::*)(llvm::Value*, llvm::Value*, const llvm::Twine&);
@@ -66,3 +68,5 @@ llvm::Function * LLVMOps::find_function(const std::string &name) {
     return primitive_functions[name];
 }
 
+
+}  // namespace lilac

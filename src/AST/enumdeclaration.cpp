@@ -1,6 +1,8 @@
 #include "AST/enumdeclaration.h"
 #include "parser/parser_data.h"
 
+namespace lilac {
+
 EnumDeclaration::EnumDeclaration(std::string name, std::vector<EnumVariant> variants)
     : name(std::move(name)), variants(std::move(variants)) {}
 
@@ -23,3 +25,5 @@ void EnumDeclaration::codegen(ParserData& data) const {
     // Phase 1: register the enum in ParserData for semantic analysis
     data.register_enum(name, variants);
 }
+
+}  // namespace lilac

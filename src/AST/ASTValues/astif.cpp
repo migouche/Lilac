@@ -8,6 +8,8 @@
 #include <llvm/IR/Constants.h>
 #include <llvm/IR/IRBuilder.h>
 
+namespace lilac {
+
 ASTIf::ASTIf(std::unique_ptr<ASTValue> condition, std::unique_ptr<ASTValue> then_branch,
     std::unique_ptr<ASTValue> else_branch) :
 condition(std::move(condition)), then_branch(std::move(then_branch)), else_branch(std::move(else_branch)) {}
@@ -75,3 +77,5 @@ std::ostream& ASTIf::print(std::ostream& os) const {
     else_branch->print(os);
     return os;
 }
+
+}  // namespace lilac

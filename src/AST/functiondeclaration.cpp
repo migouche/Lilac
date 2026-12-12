@@ -13,6 +13,8 @@
 #include <llvm/IR/Module.h>
 #include <llvm/IR/Verifier.h>
 
+namespace lilac {
+
 
 FunctionDeclaration::FunctionDeclaration(std::string name,
                                          std::vector<Token> domain, std::vector<Token> codomain,
@@ -274,3 +276,5 @@ std::ostream& FunctionCase::print(std::ostream& os) const {
 llvm::Value *FunctionCase::codegen(ParserData& parser_data) const {
     return output->codegen(parser_data);
 }
+
+}  // namespace lilac

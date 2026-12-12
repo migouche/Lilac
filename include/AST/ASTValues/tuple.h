@@ -9,6 +9,9 @@
 #include <memory>
 #include "AST/astvalue.h"
 
+namespace lilac {
+
+
 class Tuple final : public ASTValue
 {
 public:
@@ -19,5 +22,8 @@ public:
 private:
     std::vector<std::unique_ptr<ASTValue>> elements;
 };
+
+
+}  // namespace lilac
 
 #endif //LILAC_TUPLE_H

@@ -12,6 +12,8 @@
 #include "AST/ASTValues/functioncall.h"
 #include "lexer/tokenkind.h"
 
+namespace lilac {
+
 // Helper to check scope
 bool stack_has(const std::vector<std::vector<std::string>>& stack, const std::string& token) {
     for (const auto& scope : stack | std::views::reverse) {
@@ -502,3 +504,5 @@ std::expected<std::unique_ptr<ASTValue>, std::string> Parser::parse_pattern() {
 
     return std::unexpected("Unexpected token in pattern parsing: " + token.get_value());
 }
+
+}  // namespace lilac

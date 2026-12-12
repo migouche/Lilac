@@ -12,6 +12,9 @@
 
 #include "lexer/tokenizer.h"
 #include "AST/asttree.h"
+
+namespace lilac {
+
 // Forward declarations
 class FunctionDeclaration;
 class EnumDeclaration;
@@ -45,4 +48,7 @@ public:
     explicit Parser(const std::string&);
     ASTTree get_tree() ;
 };
+
+}  // namespace lilac
+
 #endif //LILAC_PARSER_H

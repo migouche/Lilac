@@ -6,6 +6,8 @@
 
 #include <iostream>
 
+namespace lilac {
+
 ASTBlock::ASTBlock(std::vector<std::unique_ptr<ASTDefinition>> definitions, std::unique_ptr<ASTValue> tail_expression):
     definitions(std::move(definitions)), tail_expression(std::move(tail_expression)) {}
 
@@ -41,3 +43,5 @@ llvm::Value* ASTBlock::codegen(ParserData& parser_data)
     parser_data.exit_scope();
     return result;
 }
+
+}  // namespace lilac

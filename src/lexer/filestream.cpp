@@ -7,6 +7,8 @@
 #include "lexer/lexerfunctions.h"
 #include "errors/lassert.h"
 
+namespace lilac {
+
 using namespace lexer_functions;
 
 bool is_operator(FileStream& file, std::string& out_string)
@@ -179,3 +181,5 @@ size_t FileStream::get_stream_pos() {
 }
 
 
+
+}  // namespace lilac

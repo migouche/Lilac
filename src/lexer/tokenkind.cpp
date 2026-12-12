@@ -7,8 +7,10 @@
 
 #include <algorithm>
 
+namespace lilac {
 
-u64 get_multi_byte_from(const std::string& token)
+
+std::uint64_t get_multi_byte_from(const std::string& token)
 {
     return details::string_to_u64(token.c_str(), 0);
 }
@@ -26,7 +28,7 @@ TokenKind get_token_kind(unsigned char c)
 std::string get_string_from_token(TokenKind token)
 {
     std::string out;
-    u64 n = token;
+    std::uint64_t n = token;
     while (n > 0)
     {
         out += char(n % 0x100);
@@ -36,3 +38,5 @@ std::string get_string_from_token(TokenKind token)
     return out;
 }
 
+
+}  // namespace lilac

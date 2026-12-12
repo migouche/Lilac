@@ -10,6 +10,9 @@
 #include <memory>
 #include <vector>
 
+namespace lilac {
+
+
 class EnumAccess : public ASTValue {
 private:
     std::string variant_name;
@@ -21,5 +24,8 @@ public:
     const std::vector<std::unique_ptr<ASTValue>>& get_payload() const { return payload; }
     const std::string& get_variant_name() const { return variant_name; }
 };
+
+
+}  // namespace lilac
 
 #endif //LILAC_ENUMACCESS_H

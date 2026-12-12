@@ -3,11 +3,11 @@
 //
 
 #include "parser/parser_data.h"
-#include "compiler/llvm-primitives/llvmops.h"
 
-#include <iostream>
 #include <ranges>
 #include <llvm/IR/Module.h>
+
+namespace lilac {
 
 ParserData::ParserData() :  context(std::make_unique<llvm::LLVMContext>()),
                             builder(std::make_unique<llvm::IRBuilder<>>(*context)),
@@ -21,14 +21,7 @@ ParserData::ParserData() :  context(std::make_unique<llvm::LLVMContext>()),
             {"bool", llvm::Type::getInt1Ty(*context)}
     };
 
-    blocks = {};
     enter_scope(); // start with a global scope
-}
-
-
-
-const llvm::Function * ParserData::get_function(const std::string &name) {
-    return LLVMOps::find_function(name);
 }
 
 void ParserData::enter_scope() {
@@ -37,7 +30,6 @@ void ParserData::enter_scope() {
 
 void ParserData::exit_scope() {
     if (values.empty()) {
-        std::cerr << "Error: trying to exit scope when no scopes are present." << std::endl;
         return;
     }
     values.pop_back();
@@ -109,18 +101,7 @@ llvm::Type* ParserData::get_primitive(const std::string &name) {
         };
         return llvm::StructType::get(*context, elements);
     }
-    std::cerr << "Warning: type not found '" << name << "'" << std::endl;
     return nullptr;
 }
 
-std::string ParserData::add_block(llvm::Function* func)
-{
-    std::string block_name = "block_" + std::to_string(block_counter++);
-    blocks[block_name] = func;
-    return block_name;
-}
-
-llvm::Function* ParserData::get_block(const std::string& name)
-{
-    return blocks[name];
-}
+}  // namespace lilac

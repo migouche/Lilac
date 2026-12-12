@@ -9,6 +9,9 @@
 #include <iostream>
 #include "parser/parser_data.h"
 
+namespace lilac {
+
+
 
 class ASTValue
 {
@@ -23,5 +26,8 @@ public:
 
     virtual llvm::Value* codegen(ParserData&) = 0;
 };
+
+
+}  // namespace lilac
 
 #endif //LILAC_ASTVALUE_H

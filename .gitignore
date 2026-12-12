@@ -34,6 +34,9 @@
 cmake-build-debug/
 .idea/
 build/
+build-release/
+build-asan/
+build-clang/
 .depend/
 .object/
 .testudo/

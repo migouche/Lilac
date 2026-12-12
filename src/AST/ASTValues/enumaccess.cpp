@@ -6,6 +6,8 @@
 #include "parser/parser_data.h"
 #include <iostream>
 
+namespace lilac {
+
 EnumAccess::EnumAccess(std::string variant_name, std::vector<std::unique_ptr<ASTValue>> payload)
     : variant_name(std::move(variant_name)), payload(std::move(payload)) {}
 
@@ -64,3 +66,5 @@ std::ostream& EnumAccess::print(std::ostream& os) const {
     }
     return os;
 }
+
+}  // namespace lilac

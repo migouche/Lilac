@@ -9,6 +9,8 @@
 #include <iostream>
 #include "parser/parser_data.h"
 
+namespace lilac {
+
 Literal::Literal(const Token& token): value(token.get_value()) {}
 
 std::ostream& Literal::print(std::ostream& os) const {
@@ -23,3 +25,5 @@ llvm::Value *Literal::codegen(ParserData& parser_data) {
     const int n = std::stoi(value);
     return llvm::ConstantInt::get(*parser_data.context, llvm::APInt(32, n));
 }
+
+}  // namespace lilac

@@ -5,7 +5,7 @@
 #ifndef LILAC_TOKENKIND_H
 #define LILAC_TOKENKIND_H
 
-#include "typedefs.h"
+#include <cstdint>
 
 #define get_multi_byte_token_kind(token) TokenKind( token##_u64 )
 
@@ -14,10 +14,13 @@
 //implementation of user-defined literal _u64
 #include <string>
 
+namespace lilac {
+
+
 
 namespace details
 {
-    constexpr u64 string_to_u64(char const *s, const u64 v)
+    constexpr std::uint64_t string_to_u64(char const *s, const std::uint64_t v)
     {
         //in C++11, constexpr function body has to be one-line
         //though C++14 has relaxed this rule.
@@ -25,7 +28,7 @@ namespace details
     }
 }
 
-constexpr u64 operator ""_u64(char const *s, unsigned long)
+constexpr std::uint64_t operator ""_u64(char const *s, unsigned long)
 {
     return details::string_to_u64(s, 0);
 }
@@ -93,6 +96,9 @@ TokenKind get_token_kind(const std::string& token);
 TokenKind get_token_kind(unsigned char);
 std::string get_string_from_token(TokenKind);
 
+
+
+}  // namespace lilac
 
 #endif //LILAC_TOKENKIND_H
 

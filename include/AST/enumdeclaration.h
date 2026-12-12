@@ -6,6 +6,9 @@
 #include <optional>
 #include <ostream>
 
+namespace lilac {
+
+
 struct EnumVariant {
     std::string name;
     std::optional<std::string> payload_type;
@@ -25,5 +28,8 @@ private:
     std::string name;
     std::vector<EnumVariant> variants;
 };
+
+
+}  // namespace lilac
 
 #endif //LILAC_ENUMDECLARATION_H

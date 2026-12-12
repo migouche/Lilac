@@ -5,28 +5,51 @@
 #ifndef LILAC_COMPILER_H
 #define LILAC_COMPILER_H
 
+#include <expected>
+#include <memory>
 #include <string>
-#include "AST/asttree.h"
-#include "parser/parser_data.h"
+#include <string_view>
 #include <vector>
 
-class Compiler
-{
+#include "AST/asttree.h"
+#include "compiler/settings.h"
+#include "core/diagnostic.h"
+
+namespace llvm {
+class LLVMContext;
+class Module;
+}  // namespace llvm
+
+namespace lilac {
+
+class ParserData;
+
+// An LLVM module together with the context that owns every type and constant
+// inside it. The context must outlive the module, so both travel together.
+struct CompiledModule {
+    std::unique_ptr<llvm::LLVMContext> context;
+    std::unique_ptr<llvm::Module> module;
+};
+
+// Parse a translation unit held in memory. `source` must outlive the call.
+std::expected<ASTTree, Diagnostic> parse_source(std::string_view source,
+                                                std::string_view filename);
+
+// Parse and lower a translation unit to a verified LLVM module.
+std::expected<CompiledModule, Diagnostic> compile_source_to_module(
+    std::string_view source, std::string_view filename);
+
+// Transitional driver used by main while the full driver lands.
+class Compiler {
 private:
-    void compile_file(const std::string& file,  ParserData&);
-    std::vector<ASTTree> trees;
     std::unique_ptr<ParserData> data;
 
 public:
-    explicit Compiler(const std::vector<std::string>&, const std::string& output = "a.out", int O = 0, bool debug = false);
-    
-    ASTTree& get_tree(size_t i = 0);
-
-    static std::string status();
-    [[nodiscard]] const std::unique_ptr<ParserData> & get_parser_data() const;
-
-    static llvm::Value* log_error_v(std::string);
-
+    explicit Compiler(const std::vector<std::string>& files,
+                      const std::string& output = "a.out", int O = 0,
+                      bool debug = false);
 };
 
-#endif //LILAC_COMPILER_H
+}  // namespace lilac
+
+#endif  // LILAC_COMPILER_H

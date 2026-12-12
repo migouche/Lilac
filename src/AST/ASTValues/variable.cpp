@@ -4,6 +4,8 @@
 #include <iostream>
 #include "AST/ASTValues/variable.h"
 
+namespace lilac {
+
 llvm::Value *Variable::codegen(ParserData &parser_data) {
     //return parser_data.get_value(name);
     const auto v = parser_data.get_value(name);
@@ -32,3 +34,5 @@ std::ostream& Variable::print(std::ostream& os) const {
     return os;
 }
 
+
+}  // namespace lilac

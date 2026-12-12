@@ -6,6 +6,8 @@
 #include <utility>
 #include "AST/asttree.h"
 
+namespace lilac {
+
 
 
 std::ostream& ASTTree::print(std::ostream& os) const {
@@ -70,3 +72,5 @@ void ASTTree::codegen(ParserData& data) const{
         }
     }
 }
+
+}  // namespace lilac

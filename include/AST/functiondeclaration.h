@@ -12,6 +12,9 @@
 #include "astvalue.h"
 #include "parser/parser_data.h"
 
+namespace lilac {
+
+
 struct FunctionCase
 {
     std::vector<std::unique_ptr<ASTValue>> inputs;
@@ -44,5 +47,8 @@ public:
 
 };
 
+
+
+}  // namespace lilac
 
 #endif //LILAC_FUNCTIONDECLARATION_H

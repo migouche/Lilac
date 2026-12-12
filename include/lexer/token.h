@@ -7,6 +7,9 @@
 
 #include "lexer/tokenkind.h"
 
+namespace lilac {
+
+
 class Token
 {
 private:
@@ -37,5 +40,8 @@ public:
 };
 
 std::ostream &operator<<(std::ostream &os, const Token& t);
+
+
+}  // namespace lilac
 
 #endif //LILAC_TOKEN_H

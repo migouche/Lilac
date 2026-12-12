@@ -6,6 +6,8 @@
 
 #include "lexer/tokenkind.h"
 
+namespace lilac {
+
 
 bool lexer_functions::is_operator_token(const std::string &token)
 {
@@ -74,3 +76,5 @@ bool lexer_functions::is_operator_character(const char c)
 bool lexer_functions::is_end_of_operator(const char c) {
     return c == '=';
 }
+
+}  // namespace lilac

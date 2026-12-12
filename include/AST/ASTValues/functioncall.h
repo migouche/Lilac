@@ -9,6 +9,9 @@
 #include <memory>
 #include "AST/astvalue.h"
 
+namespace lilac {
+
+
 class FunctionCall final : public ASTValue
 {
 private:
@@ -20,5 +23,8 @@ public:
     std::ostream& print(std::ostream& os) const override;
     llvm::Value * codegen(ParserData&) override;
 };
+
+
+}  // namespace lilac
 
 #endif //LILAC_FUNCTIONCALL_H

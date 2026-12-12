@@ -5,6 +5,8 @@
 #include <iostream>
 #include "AST/ASTValues/tuple.h"
 
+namespace lilac {
+
 Tuple::Tuple(std::vector<std::unique_ptr<ASTValue>> elements): elements(std::move(elements)) {}
 
 std::ostream& Tuple::print(std::ostream& os) const {
@@ -21,3 +23,5 @@ std::ostream& Tuple::print(std::ostream& os) const {
 llvm::Value *Tuple::codegen(ParserData&) {
     return nullptr;
 }
+
+}  // namespace lilac

@@ -7,6 +7,9 @@
 
 #include <string>
 
+namespace lilac {
+
+
 namespace lexer_functions
 {
     bool is_operator_token(const std::string& token);
@@ -22,5 +25,8 @@ namespace lexer_functions
     bool is_operator_character(char c);
     bool is_end_of_operator(char c);
 }
+
+
+}  // namespace lilac
 
 #endif //LILAC_LEXERFUNCTIONS_H

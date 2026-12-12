@@ -8,6 +8,9 @@
 #include <vector>
 #include "token.h"
 
+namespace lilac {
+
+
 class Tokenizer
 {
 private:
@@ -22,5 +25,8 @@ public:
     [[nodiscard]] Token peek_token() const;
     [[nodiscard]] Token peek_token(size_t) const;
 };
+
+
+}  // namespace lilac
 
 #endif //LILAC_TOKENIZER_H

@@ -10,6 +10,9 @@
 #include "AST/astvalue.h"
 #include "lexer/token.h"
 
+namespace lilac {
+
+
 class Variable final : public ASTValue{
 public:
     explicit Variable(const Token&);
@@ -19,5 +22,8 @@ public:
 private:
     std::string name;
 };
+
+
+}  // namespace lilac
 
 #endif //LILAC_VARIABLE_H

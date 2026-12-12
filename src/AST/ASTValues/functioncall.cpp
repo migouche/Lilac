@@ -9,6 +9,8 @@
 
 #include <llvm/IR/Module.h>
 
+namespace lilac {
+
 std::ostream& FunctionCall::print(std::ostream& os) const {
     os << name << " ( ";
     for(const auto& arg: arguments)
@@ -47,3 +49,5 @@ llvm::Value *FunctionCall::codegen(ParserData& parser_data) {
     }
     return parser_data.builder->CreateCall(callee, args_v, "calltmp");
 }
+
+}  // namespace lilac

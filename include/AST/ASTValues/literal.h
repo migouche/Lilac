@@ -8,6 +8,9 @@
 #include "AST/astvalue.h"
 #include "lexer/token.h"
 
+namespace lilac {
+
+
 class Literal final : public ASTValue
 {
 private:
@@ -20,5 +23,8 @@ public:
     const std::string& get_value() const { return value; }
 
 };
+
+
+}  // namespace lilac
 
 #endif //LILAC_LITERAL_H

@@ -7,6 +7,9 @@
 #include "../astdefinition.h"
 #include "AST/astvalue.h"
 
+namespace lilac {
+
+
 class ASTBlock final : public ASTValue
 { // a block is like in rust, a set of definitions and a tail expression
     public:
@@ -17,5 +20,8 @@ class ASTBlock final : public ASTValue
     std::vector<std::unique_ptr<ASTDefinition>> definitions;
     std::unique_ptr<ASTValue> tail_expression;
 };
+
+
+}  // namespace lilac
 
 #endif //ASTBLOCK_H

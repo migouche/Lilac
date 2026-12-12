@@ -13,6 +13,9 @@
 #include "parser/parser_data.h"
 #include "enumdeclaration.h"
 
+namespace lilac {
+
+
 
 class ASTTree
 {
@@ -31,5 +34,8 @@ public:
     explicit ASTTree(std::vector<TopLevelDeclaration>);
     void codegen(ParserData&) const;
 };
+
+
+}  // namespace lilac
 
 #endif //LILAC_AST_H

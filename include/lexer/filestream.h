@@ -9,6 +9,9 @@
 #include <string>
 #include <list>
 
+namespace lilac {
+
+
 class FileStream {
 private:
     std::ifstream file;
@@ -40,5 +43,8 @@ public:
     friend bool is_operator(FileStream& file, std::string& out_string);
 };
 
+
+
+}  // namespace lilac
 
 #endif //LILAC_FILESTREAM_H

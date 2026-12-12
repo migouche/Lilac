@@ -9,6 +9,9 @@
 #include <memory>
 #include "AST/astvalue.h"
 
+namespace lilac {
+
+
 class ASTDefinition
 {
 public:
@@ -24,5 +27,8 @@ private:
     std::unique_ptr<ASTValue> value;
 };
 
+
+
+}  // namespace lilac
 
 #endif //ASTDEFINITION_H

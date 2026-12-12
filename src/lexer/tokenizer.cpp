@@ -7,6 +7,8 @@
 #include "lexer/filestream.h"
 #include "lexer/lexerfunctions.h"
 
+namespace lilac {
+
 using namespace lexer_functions;
 
 Tokenizer::Tokenizer(const std::string &path)
@@ -51,3 +53,5 @@ Token Tokenizer::peek_token(size_t i) const {
 
     return tokens[index + i];
 }
+
+}  // namespace lilac

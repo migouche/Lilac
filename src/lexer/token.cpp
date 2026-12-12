@@ -5,6 +5,8 @@
 #include <iostream>
 #include "lexer/token.h"
 
+namespace lilac {
+
 Token::Token(TokenKind k, std::string s, size_t line, size_t pos): kind(k), value(std::move(s)) , line(line), pos(pos){}
 
 Token::Token(TokenKind k, size_t line, size_t pos): Token(k, "", line, pos) {}
@@ -66,3 +68,5 @@ std::ostream &operator<<(std::ostream &os, const Token& t) {
 }
 
 
+
+}  // namespace lilac

@@ -8,6 +8,8 @@
 #include <utility>
 #include <llvm/IR/Module.h>
 
+namespace lilac {
+
 ASTDefinition::ASTDefinition(std::string  name, std::unique_ptr<ASTValue> value, const bool global) : global(global), name(std::move(name)), value(std::move(value)) {}
 
 std::ostream& ASTDefinition::print(std::ostream& os) const
@@ -61,3 +63,5 @@ llvm::Value* ASTDefinition::codegen(ParserData& parser_data) const
         return alloca;
     }
 }
+
+}  // namespace lilac

@@ -6,6 +6,9 @@
 #define LILAC_ASTIF_H
 #include "AST/astvalue.h"
 
+namespace lilac {
+
+
 
 class ASTIf : public ASTValue{
 public:
@@ -24,4 +27,7 @@ private:
     std::unique_ptr<ASTValue> then_branch;
     std::unique_ptr<ASTValue> else_branch;
 };
+
+}  // namespace lilac
+
 #endif //LILAC_ASTIF_H
