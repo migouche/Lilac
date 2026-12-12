@@ -29,6 +29,11 @@ OBJECTS := $(SOURCES:src/%.cpp=$(OBJ_DIR)/%.o)
 MAIN_OBJECT := $(OBJ_DIR)/main.o
 DEPS := $(OBJECTS:.o=.d) $(MAIN_OBJECT:.o=.d)
 
+TEST_SOURCES := $(shell find tests/unit -name '*.cpp' 2>/dev/null | sort)
+TEST_OBJECTS := $(TEST_SOURCES:tests/%.cpp=$(OBJ_DIR)/tests/%.o)
+TEST_BIN := $(BIN_DIR)/lilac_tests
+DEPS += $(TEST_OBJECTS:.o=.d)
+
 LLVM_CXXFLAGS := $(filter-out -std=% -fno-exceptions,$(shell $(LLVM_CONFIG) --cxxflags))
 LLVM_LDFLAGS := $(shell $(LLVM_CONFIG) --ldflags)
 LLVM_LIBS := $(shell $(LLVM_CONFIG) --link-shared --libs)
@@ -71,10 +76,20 @@ $(OBJ_DIR)/%.o: src/%.cpp
 	@mkdir -p $(dir $@)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -MMD -MP -c $< -o $@
 
+$(TEST_BIN): $(OBJECTS) $(TEST_OBJECTS)
+	@mkdir -p $(dir $@)
+	$(CXX) $(OBJECTS) $(TEST_OBJECTS) -o $@ $(LDFLAGS) $(LDLIBS) -lgtest -lgtest_main -pthread
+
+$(OBJ_DIR)/tests/%.o: tests/%.cpp
+	@mkdir -p $(dir $@)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -MMD -MP -c $< -o $@
+
 -include $(DEPS)
 
-test: all
-	@$(BIN) --help > /dev/null
+test: $(BIN) $(TEST_BIN)
+	$(TEST_BIN)
+	bash tests/integration.sh $(BIN)
+	bash tests/header_self_containment.sh
 
 run: all
 	$(BIN) data/function.llc -o $(BUILD_DIR)/output.out

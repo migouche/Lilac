@@ -119,3 +119,30 @@ set_target_properties(lilac PROPERTIES
 )
 
 install(TARGETS lilac RUNTIME DESTINATION bin)
+
+# ---------------------------------------------------------------------------
+# Tests
+# ---------------------------------------------------------------------------
+if(LILAC_BUILD_TESTS)
+    enable_testing()
+    find_package(GTest 1.18 REQUIRED)
+
+    file(GLOB_RECURSE LILAC_TEST_SOURCES CONFIGURE_DEPENDS tests/unit/*.cpp)
+    add_executable(lilac_tests ${LILAC_TEST_SOURCES})
+    target_link_libraries(lilac_tests PRIVATE Lilac::Core GTest::gtest_main)
+    lilac_set_warnings(lilac_tests)
+    set_target_properties(lilac_tests PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin
+    )
+
+    include(GoogleTest)
+    gtest_discover_tests(lilac_tests DISCOVERY_TIMEOUT 30)
+
+    add_test(NAME integration
+        COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/integration.sh $<TARGET_FILE:lilac>)
+    set_tests_properties(integration PROPERTIES
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+
+    add_test(NAME header_self_containment
+        COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/header_self_containment.sh)
+endif()
