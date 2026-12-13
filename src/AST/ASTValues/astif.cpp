@@ -119,6 +119,11 @@ llvm::Value *ASTIf::codegen(CodegenContext &parser_data) {
     // and the 'if' expression produces no value.
     builder.SetInsertPoint(mergeBB);
     if (incoming.empty()) {
+        if (thenEnd->hasTerminator() && elseEnd->hasTerminator()) {
+            parser_data.report(Diagnostic{
+                Severity::Error, {},
+                "both branches of 'if' terminate; the expression has no value"});
+        }
         if (elseEnd->hasTerminator()) {
             builder.SetInsertPoint(elseEnd);
         } else if (thenEnd->hasTerminator()) {

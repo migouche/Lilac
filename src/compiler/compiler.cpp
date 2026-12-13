@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <exception>
 #include <filesystem>
 #include <fstream>
 #include <mutex>
@@ -200,11 +201,15 @@ std::expected<void, Diagnostic> link_executable(
     const std::filesystem::path& output) {
     auto diagnostic_ids = llvm::makeIntrusiveRefCnt<clang::DiagnosticIDs>();
     clang::DiagnosticOptions diagnostic_options;
-    auto diagnostic_client = std::make_unique<clang::TextDiagnosticPrinter>(
-        llvm::errs(), diagnostic_options);
-    clang::DiagnosticsEngine diagnostics(
-        diagnostic_ids, diagnostic_options, diagnostic_client.release(),
-        /*ShouldOwnClient=*/true);
+    // Capture the driver's diagnostics instead of printing them from library
+    // code; they are folded into the returned Diagnostic on failure.
+    std::string diagnostic_text;
+    llvm::raw_string_ostream diagnostic_stream(diagnostic_text);
+    clang::TextDiagnosticPrinter diagnostic_printer(diagnostic_stream,
+                                                     diagnostic_options);
+    clang::DiagnosticsEngine diagnostics(diagnostic_ids, diagnostic_options,
+                                         &diagnostic_printer,
+                                         /*ShouldOwnClient=*/false);
 
     clang::driver::Driver driver("clang++", llvm::sys::getDefaultTargetTriple(),
                                  diagnostics);
@@ -217,19 +222,33 @@ std::expected<void, Diagnostic> link_executable(
 
     std::unique_ptr<clang::driver::Compilation> compilation(
         driver.BuildCompilation(arguments));
-    if (!compilation || compilation->containsError()) {
-        return std::unexpected(make_error(
-            output.string(), "failed to construct the link command"));
+    if (!compilation || compilation->containsError() ||
+        diagnostics.hasErrorOccurred()) {
+        diagnostic_stream.flush();
+        std::string message = "failed to construct the link command";
+        if (!diagnostic_text.empty()) {
+            message += ":\n" + diagnostic_text;
+        }
+        return std::unexpected(make_error(output.string(), std::move(message)));
     }
 
     llvm::SmallVector<std::pair<int, const clang::driver::Command*>, 4>
         failing_commands;
     const int result =
         driver.ExecuteCompilation(*compilation, failing_commands);
-    if (result != 0) {
-        return std::unexpected(make_error(
-            output.string(),
-            "linking failed with exit code " + std::to_string(result)));
+    // ExecuteCompilation() returns 0 even when individual link jobs fail; the
+    // failures are reported through `failing_commands`.
+    if (result != 0 || !failing_commands.empty() ||
+        diagnostics.hasErrorOccurred()) {
+        diagnostic_stream.flush();
+        std::string message = "linking failed";
+        if (result != 0) {
+            message += " with exit code " + std::to_string(result);
+        }
+        if (!diagnostic_text.empty()) {
+            message += ":\n" + diagnostic_text;
+        }
+        return std::unexpected(make_error(output.string(), std::move(message)));
     }
     return {};
 }
@@ -277,43 +296,47 @@ std::expected<CompiledModule, Diagnostic> build_module(
         return std::unexpected(make_error("", "no input files"));
     }
 
-    CodegenContext codegen;
-    for (const auto& input : inputs) {
-        auto source = read_source(input);
-        if (!source) {
-            return std::unexpected(std::move(source.error()));
+    try {
+        CodegenContext codegen;
+        for (const auto& input : inputs) {
+            auto source = read_source(input);
+            if (!source) {
+                return std::unexpected(std::move(source.error()));
+            }
+
+            auto tree = parse_source(*source, input.string());
+            if (!tree) {
+                return std::unexpected(std::move(tree.error()));
+            }
+
+            tree->codegen(codegen);
+            if (const auto& error = codegen.error()) {
+                return std::unexpected(*error);
+            }
         }
 
-        auto tree = parse_source(*source, input.string());
-        if (!tree) {
-            return std::unexpected(std::move(tree.error()));
+        if (verify) {
+            if (auto verified = verify_module(*codegen.module,
+                                              inputs.front().string());
+                !verified) {
+                return std::unexpected(std::move(verified.error()));
+            }
         }
 
-        tree->codegen(codegen);
-        if (const auto& error = codegen.error()) {
-            return std::unexpected(*error);
+        auto machine = make_target_machine(0);
+        if (!machine) {
+            return std::unexpected(std::move(machine.error()));
         }
+        codegen.module->setDataLayout((*machine)->createDataLayout());
+        codegen.module->setTargetTriple((*machine)->getTargetTriple());
+
+        CompiledModule result;
+        result.context = std::move(codegen.context);
+        result.module = std::move(codegen.module);
+        return result;
+    } catch (const std::exception& e) {
+        return std::unexpected(make_error(inputs.front().string(), e.what()));
     }
-
-    if (verify) {
-        if (auto verified = verify_module(*codegen.module,
-                                          inputs.front().string());
-            !verified) {
-            return std::unexpected(std::move(verified.error()));
-        }
-    }
-
-    auto machine = make_target_machine(0);
-    if (!machine) {
-        return std::unexpected(std::move(machine.error()));
-    }
-    codegen.module->setDataLayout((*machine)->createDataLayout());
-    codegen.module->setTargetTriple((*machine)->getTargetTriple());
-
-    CompiledModule result;
-    result.context = std::move(codegen.context);
-    result.module = std::move(codegen.module);
-    return result;
 }
 
 std::expected<CompiledModule, Diagnostic> compile_source_to_module(

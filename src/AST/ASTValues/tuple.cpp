@@ -20,7 +20,9 @@ std::ostream& Tuple::print(std::ostream& os) const {
     return os;
 }
 
-llvm::Value *Tuple::codegen(CodegenContext&) {
+llvm::Value *Tuple::codegen(CodegenContext& data) {
+    data.report(Diagnostic{Severity::Error, {},
+                           "tuple expressions are not supported yet"});
     return nullptr;
 }
 

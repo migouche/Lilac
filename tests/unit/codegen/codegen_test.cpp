@@ -181,3 +181,90 @@ TEST(Codegen, LiteralOverflowIsDiagnostic) {
     EXPECT_NE(compiled.error().message.find("range"), std::string::npos)
         << compiled.error().message;
 }
+
+TEST(Codegen, BoolLiteralPatternMatches) {
+    auto compiled = compile_source_to_module(
+        "func f bool -> int {\n"
+        "    f(true) = 1;\n"
+        "    f(false) = 0;\n"
+        "}\n",
+        "boolpat.llc");
+    ASSERT_TRUE(compiled.has_value()) << compiled.error().to_string();
+
+    const std::string ir = module_ir(*compiled->module);
+    EXPECT_NE(ir.find("icmp eq i1"), std::string::npos) << ir;
+}
+
+TEST(Codegen, OutOfRangeLiteralPatternIsDiagnostic) {
+    auto compiled = compile_source_to_module(
+        "func f int -> int {\n"
+        "    f(999999999999) = 1;\n"
+        "    f(_) = 0;\n"
+        "}\n",
+        "bigpat.llc");
+    ASSERT_FALSE(compiled.has_value());
+    EXPECT_NE(compiled.error().message.find("range"), std::string::npos)
+        << compiled.error().message;
+}
+
+TEST(Codegen, TupleExpressionIsDiagnostic) {
+    auto compiled = compile_source_to_module(
+        "func f void -> int {\n    f() = [1, 2];\n}\n", "tuple.llc");
+    ASSERT_FALSE(compiled.has_value());
+    EXPECT_NE(compiled.error().message.find("tuple"), std::string::npos)
+        << compiled.error().message;
+}
+
+TEST(Codegen, DuplicateFunctionDefinitionIsDiagnostic) {
+    auto compiled = compile_source_to_module(
+        "func f void -> int {\n    f() = 1;\n}\n"
+        "func f void -> int {\n    f() = 2;\n}\n",
+        "duplicate.llc");
+    ASSERT_FALSE(compiled.has_value());
+    EXPECT_NE(compiled.error().message.find("duplicate"), std::string::npos)
+        << compiled.error().message;
+}
+
+TEST(Codegen, EnumBoolPayloadIsConverted) {
+    auto compiled = compile_source_to_module(
+        "enum E { Ok(float) }\n"
+        "func g E -> int {\n    g(x) = 0;\n}\n"
+        "func main void -> int {\n    main() = g(.Ok(true));\n}\n",
+        "enumbool.llc");
+    ASSERT_TRUE(compiled.has_value()) << compiled.error().to_string();
+
+    std::string verify_message;
+    llvm::raw_string_ostream verify_stream(verify_message);
+    EXPECT_FALSE(llvm::verifyModule(*compiled->module, &verify_stream))
+        << verify_message;
+
+    const std::string ir = module_ir(*compiled->module);
+    EXPECT_NE(ir.find("{ i32 0, i32 1 }"), std::string::npos) << ir;
+    EXPECT_EQ(ir.find("i1 true"), std::string::npos) << ir;
+}
+
+TEST(Codegen, EnumFloatPayloadIsDiagnostic) {
+    auto compiled = compile_source_to_module(
+        "enum E { Ok(float) }\n"
+        "func make float -> E {\n    make(x) = .Ok(x);\n}\n",
+        "enumfloat.llc");
+    ASSERT_FALSE(compiled.has_value());
+    EXPECT_NE(compiled.error().message.find("payload"), std::string::npos)
+        << compiled.error().message;
+}
+
+TEST(Codegen, IfBothBranchesTerminateIsDiagnostic) {
+    CodegenContext context;
+    auto* function = llvm::Function::Create(
+        llvm::FunctionType::get(llvm::Type::getInt32Ty(*context.context), false),
+        llvm::Function::ExternalLinkage, "both_terminate", *context.module);
+    auto* entry =
+        llvm::BasicBlock::Create(*context.context, "entry", function);
+    context.builder->SetInsertPoint(entry);
+
+    ASTIf if_expression(integer_literal("1"),
+                        std::make_unique<TerminatingValue>(),
+                        std::make_unique<TerminatingValue>());
+    EXPECT_EQ(if_expression.codegen(context), nullptr);
+    EXPECT_TRUE(context.has_error());
+}

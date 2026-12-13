@@ -9,7 +9,10 @@
 #include "AST/ASTValues/enumaccess.h"
 
 #include <utility>
+#include <charconv>
+#include <cstdint>
 #include <iostream>
+#include <system_error>
 #include <llvm/IR/Module.h>
 #include <llvm/IR/Verifier.h>
 
@@ -91,6 +94,16 @@ llvm::Function *FunctionDeclaration::prototype_codegen(CodegenContext& parser_da
     }
 
     llvm::FunctionType* ft = llvm::FunctionType::get(returnType, dom, false);
+    if (llvm::Function* existing = parser_data.module->getFunction(name)) {
+        if (existing->getFunctionType() != ft) {
+            parser_data.report(Diagnostic{
+                Severity::Error, {},
+                "function '" + name +
+                    "' was declared with a different signature"});
+            return nullptr;
+        }
+        return existing;
+    }
     llvm::Function* f = llvm::Function::Create(ft, llvm::Function::ExternalLinkage, name, *parser_data.module);
     if (cases.size() <= 1) // use those names
     {
@@ -130,7 +143,13 @@ llvm::Function* FunctionDeclaration::codegen(CodegenContext& parser_data) const 
     // get or create function prototype
     llvm::Function* f = parser_data.module->getFunction(name);
     if (!f) f = prototype_codegen(parser_data);
-    if (!f || !f->empty()) return nullptr;
+    if (!f) return nullptr;
+    if (!f->empty()) {
+        parser_data.report(Diagnostic{
+            Severity::Error, {},
+            "duplicate definition of function '" + name + "'"});
+        return nullptr;
+    }
 
     // entry + builder setup
     llvm::BasicBlock* entry = llvm::BasicBlock::Create(*parser_data.context, "entry", f);
@@ -206,11 +225,44 @@ llvm::Function* FunctionDeclaration::codegen(CodegenContext& parser_data) const 
             if (argIt == args.end()) break;
 
             if (auto litval = dynamic_cast<Literal*>(tok.get())) {
-                const int lit = std::stoi(litval->get_value());
+                llvm::Type* arg_type = (*argIt)->getType();
+                if (!arg_type->isIntegerTy()) {
+                    parser_data.report(Diagnostic{
+                        Severity::Error, {},
+                        "literal pattern cannot match a non-integer argument "
+                        "of function '" +
+                            name + "'"});
+                    return nullptr;
+                }
+
+                const std::string text = litval->get_value();
+                int lit = 0;
+                if (text == "true" || text == "false") {
+                    lit = text == "true" ? 1 : 0;
+                } else {
+                    const char* begin = text.data();
+                    const char* end = begin + text.size();
+                    const auto [stop, error] = std::from_chars(begin, end, lit);
+                    if (error == std::errc::result_out_of_range) {
+                        parser_data.report(Diagnostic{
+                            Severity::Error, {},
+                            "integer pattern '" + text +
+                                "' is out of range for i32"});
+                        return nullptr;
+                    }
+                    if (error != std::errc{} || stop != end) {
+                        parser_data.report(Diagnostic{
+                            Severity::Error, {},
+                            "invalid integer pattern '" + text + "'"});
+                        return nullptr;
+                    }
+                }
+
                 const auto cmp = parser_data.builder->CreateICmpEQ(
                     *argIt,
-                    llvm::ConstantInt::get(parser_data.get_primitive("int"), lit)
-                );
+                    llvm::ConstantInt::get(arg_type,
+                                           static_cast<std::uint64_t>(lit),
+                                           /*isSigned=*/true));
                 // Wait, logic 'cond = cond ? AND : cmp' implies if checking multiple args, ALL must match (AND).
                 // Yes, pattern matching (a, b) = ... means a AND b match.
                 // But previous code logic was:
@@ -297,7 +349,10 @@ llvm::Function* FunctionDeclaration::codegen(CodegenContext& parser_data) const 
         
         llvm::Value* retV = output ? output->codegen(parser_data) : nullptr;
         if (retV) {
-            parser_data.builder->CreateRet(retV);
+            // Only add a terminator when the body did not already emit one.
+            if (!parser_data.builder->GetInsertBlock()->hasTerminator()) {
+                parser_data.builder->CreateRet(retV);
+            }
         } else {
             // Error in case body; the underlying node already reported it.
             if (llvm::BasicBlock* block =

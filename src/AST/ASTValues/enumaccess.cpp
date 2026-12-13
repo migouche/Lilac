@@ -5,6 +5,8 @@
 #include "AST/ASTValues/enumaccess.h"
 #include "codegen/codegen_context.h"
 #include <iostream>
+#include <llvm/IR/Constants.h>
+#include <llvm/IR/DerivedTypes.h>
 
 namespace lilac {
 
@@ -50,17 +52,46 @@ llvm::Value* EnumAccess::codegen(CodegenContext& data) {
                                "enum '" + *enum_name + "' has no LLVM type"});
         return nullptr;
     }
+    auto* struct_ty = llvm::dyn_cast<llvm::StructType>(enum_ty);
+    if (struct_ty == nullptr || struct_ty->getNumElements() < 2) {
+        data.report(Diagnostic{Severity::Error, {},
+                               "enum '" + *enum_name +
+                                   "' has an invalid LLVM type"});
+        return nullptr;
+    }
+    llvm::Type* payload_slot = struct_ty->getElementType(1);
+
     llvm::Value* res = llvm::UndefValue::get(enum_ty);
     res = data.builder->CreateInsertValue(res, llvm::ConstantInt::get(data.get_primitive("int"), tag_index), 0);
 
+    if (payload.size() > 1) {
+        data.report(Diagnostic{Severity::Error, {},
+                               "enum variant '" + variant_name +
+                                   "' accepts a single payload"});
+        return nullptr;
+    }
     if (!payload.empty()) {
         llvm::Value* payload_val = payload[0]->codegen(data);
         if (!payload_val) {
             return nullptr;
         }
+        if (payload_val->getType() != payload_slot) {
+            if (payload_val->getType()->isIntegerTy() &&
+                payload_slot->isIntegerTy()) {
+                payload_val = data.builder->CreateIntCast(
+                    payload_val, payload_slot, /*isSigned=*/false);
+            } else {
+                data.report(Diagnostic{
+                    Severity::Error, {},
+                    "enum payload for variant '" + variant_name +
+                        "' is incompatible with the variant's payload slot"});
+                return nullptr;
+            }
+        }
         res = data.builder->CreateInsertValue(res, payload_val, 1);
     } else {
-        res = data.builder->CreateInsertValue(res, llvm::ConstantInt::get(data.get_primitive("int"), 0), 1);
+        res = data.builder->CreateInsertValue(
+            res, llvm::Constant::getNullValue(payload_slot), 1);
     }
 
     return res;

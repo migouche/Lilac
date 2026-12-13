@@ -62,6 +62,16 @@ llvm-objdump -d "$tmp/function.o" > /dev/null \
 "$compiler" "$root/data/function.llc" -p > /dev/null \
     || fail "-p exited nonzero"
 
+# A program without an entry point must fail at link time, not silently.
+printf 'func f void -> int {\n    f() = 1;\n}\n' > "$tmp/nomain.llc"
+set +e
+"$compiler" "$tmp/nomain.llc" -o "$tmp/nomain" > "$tmp/nomain.out" 2> "$tmp/nomain.err"
+status=$?
+set -e
+[ "$status" -ne 0 ] || fail "program without main linked successfully"
+grep -q 'error:' "$tmp/nomain.err" \
+    || fail "link failure produced no error diagnostic: $(cat "$tmp/nomain.err")"
+
 # Invalid input must fail with a located diagnostic on stderr.
 printf 'func main void -> int {\n    main( = 1;\n}\n' > "$tmp/bad.llc"
 set +e

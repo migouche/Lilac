@@ -8,7 +8,7 @@
 
 Lilac is a compiled programming language, implemented in C++23 on top of the [LLVM](https://llvm.org/) and [Clang](https://clang.llvm.org/) libraries. Source files (`.llc`) are parsed, lowered to LLVM IR, and compiled straight down to a native executable.
 
-<!-- Add a terminal recording or GIF here, e.g. showing: ./build/lilac data/compiles.llc -o out && ./out -->
+<!-- Add a terminal recording or GIF here, e.g. showing: ./build/bin/lilac data/compiles.llc -o out && ./out -->
 
 [![License: GPL v3](https://img.shields.io/github/license/migouche/Lilac?color=b19cd9)](https://github.com/migouche/Lilac/blob/main/LICENSE)
 ![C++](https://img.shields.io/badge/C%2B%2B-23-b19cd9?logo=cplusplus&logoColor=white)
@@ -25,39 +25,75 @@ Lilac is a personal project built to explore how a real compiler comes together 
 
 ## Requirements
 
-- A C++23-capable compiler (the project is developed against `g++`)
-- [CMake](https://cmake.org/) 3.11 or newer
-- LLVM and Clang, built with CMake config files available to `find_package()` (the project links `LLVM` core/support/irreader/target/mc/X86 and Clang's `clangDriver`/`clangCodeGen`/`clangFrontend`/`clangLex`/`clangParse` libraries)
+- A C++23-capable compiler (`g++` or `clang++`)
+- [CMake](https://cmake.org/) **3.24 or newer** and a generator such as Ninja
+- **LLVM and Clang 23.x** with CMake package config files available to
+  `find_package()` (the build rejects any other major version)
+- [GoogleTest](https://github.com/google/googletest) 1.18 for the unit suite
+- Optional: GNU Make, for the self-contained `llvm-config` build path
 
 ## Building
 
-The primary build path is CMake, but a Makefile is also provided to call CMake (I didn't really know how to use CMake when I started this project, so the Makefile is a holdover from that).:
+CMake is the primary build. It produces `build/bin/lilac`:
 
 ```bash
-git clone https://github.com/migouche/Lilac.git
-cd Lilac
-make build-debug
+cmake --preset debug
+cmake --build --preset debug -j24
+./build/bin/lilac --help
 ```
 
-This will build the compiler in `./build/` and produce a binary at `./build/lilac`. The Makefile also provides a `make clean` target.
+Presets are provided for `debug`, `release`, `asan` (ASan + UBSan), and
+`clang`. The corresponding test presets run the full CTest suite:
+
+```bash
+cmake --preset release
+cmake --build --preset release -j24
+ctest --preset release --output-on-failure
+```
+
+A standalone Makefile is also provided for environments where invoking CMake is
+inconvenient. It reads `llvm-config` directly, rejects LLVM versions other than
+23.x, and uses the same `build/bin/lilac` output path:
+
+```bash
+make -j24
+make -j24 test
+make SANITIZE=1 -j24 test
+```
 
 ## Usage
 
 ```bash
-./build/lilac path/to/program.llc -o program   # compile to a native executable
-./program                                      # run it
+# Compile to a native executable and run it
+./build/bin/lilac path/to/program.llc -o program
+./program
 
-./build/lilac path/to/program.llc -p           # parse only, no codegen
+# Optimize
+./build/bin/lilac path/to/program.llc -O2 -o program
+
+# Emit an object file, native assembly, or textual LLVM IR
+./build/bin/lilac path/to/program.llc -c -o program.o
+./build/bin/lilac path/to/program.llc -S -o program.s
+./build/bin/lilac path/to/program.llc --emit-llvm -o program.ll
+
+# Parse only and print the AST
+./build/bin/lilac path/to/program.llc -p
 ```
 
-See the `Makefile` for more invocation examples, including the debug build.
+`-S` emits **native assembly** (the conventional compiler meaning);
+`--emit-llvm` emits **textual LLVM IR**. Other useful flags are `-g` (print the
+generated LLVM IR before optimization), `--verify` (default), and `--no-verify`.
 
 ## Status
 
-Lilac is very much a work in progress, and the two files that best describe where it stands live in [`data/`](./data):
+Lilac is very much a work in progress. The behavioral contract lives in
+[`data/`](./data) and is exercised by the integration suite:
 
-- ✅ **Works today** — [`data/compiles.llc`](./data/compiles.llc) compiles and runs, and represents everything the language currently supports.
-- 🎯 **Up next** — [`data/driver.llc`](./data/driver.llc) is the near-term target. Getting it to compile is effectively the project's roadmap right now.
+- [`data/compiles.llc`](./data/compiles.llc) compiles and runs, returning `0`.
+- [`data/function.llc`](./data/function.llc) compiles and runs, returning `3`.
+- [`data/enum.llc`](./data/enum.llc) compiles and runs, returning `0`.
+- 🎯 **Up next** — [`data/driver.llc`](./data/driver.llc) is the near-term
+  syntax target and the language roadmap.
 
 ## A Taste of Lilac
 
@@ -109,7 +145,7 @@ func is_error (ResultFloat) -> int
 }
 ```
 
-All of the above compiles and runs today — see [`data/compiles.llc`](./data/compiles.llc) for the complete file.
+All of the above compiles and runs today — see [`data/compiles.llc`](./data/compiles.llc) for the complete file. Enum payloads currently live in a single 32-bit slot, so `Ok(float)` behaves like `Ok(int)` until float payload lowering lands.
 
 ### Where the language is headed
 
@@ -140,22 +176,48 @@ It's explicitly a syntax sandbox rather than a spec, so it doesn't all agree wit
 
 ```
 Lilac/
-├── src/                    # Compiler source (lexer, parser, IR generation, ...)
-├── include/                 # Public headers
-├── libs/CLI/                 # Bundled CLI argument-parsing library
-├── data/                     # Sample .llc programs used to drive development
-│   ├── compiles.llc          # Everything that currently works
-│   └── driver.llc            # The next milestone
-├── tests/                    # Automated tests
-├── CMakeLists.txt             # Primary build (CMake + LLVM/Clang)
-├── Makefile                   # Alternate g++-based build
-├── TESTUDO_CUSTOM_MAKEFILE    # Testudo test-runner integration
-└── LICENSE                    # GPL-3.0
+├── include/                  # Public headers (lexer, parser, AST, codegen, compiler)
+├── src/                      # Compiler implementation mirroring include/
+│   ├── lexer/                # One-pass tokenizer returning diagnostics
+│   ├── parser/               # Recursive-descent parser
+│   ├── AST/                  # AST nodes and LLVM lowering
+│   ├── codegen/              # CodegenContext and builtin lowering
+│   ├── compiler/             # Driver: verify, optimize, emit, link
+│   └── main.cpp              # CLI11 front end
+├── libs/CLI/                 # Bundled CLI11 argument-parsing library
+├── data/                     # Sample .llc programs and behavioral fixtures
+├── tests/
+│   ├── unit/                 # GoogleTest suites
+│   ├── integration.sh        # Compile + run fixtures, IR/object/assembly checks
+│   └── header_self_containment.sh
+├── docs/plans/               # Approved modernization plan
+├── .opencode/skills/         # Project agent skills (llvm-cpp-api)
+├── CMakeLists.txt            # Primary build (LLVM/Clang 23)
+├── CMakePresets.json         # debug / release / asan / clang presets
+├── Makefile                  # Standalone llvm-config build
+├── AGENTS.md                 # Agent guide and non-negotiable rules
+└── LICENSE                   # GPL-3.0
 ```
 
 ## Testing
 
-The test suite is run through [**Testudo**](https://github.com/mgcuadrado/testudo), a C++ test runner integrated via `TESTUDO_CUSTOM_MAKEFILE`: test definitions live under `tests/` as `.ttd` files, get compiled to shared-library test binaries, and are executed and reported through the `testudo` tool (with plain, colorized, and diff/track-over-time output modes).
+Tests use **GoogleTest** and **CTest** — Testudo is no longer used.
+
+- `tests/unit/**` contains unit suites for the lexer, parser, AST, codegen, and
+  driver options.
+- `tests/integration.sh` compiles the fixtures, **runs** them, and checks exit
+  codes at `-O0` and `-O2`. It also verifies `--emit-llvm` output with
+  `llvm-as` and `opt -passes=verify`, checks `-c`/`-S`/`-p`, and confirms invalid
+  input fails with a `file:line:column: error:` diagnostic.
+- `tests/header_self_containment.sh` compiles every public header on its own.
+
+```bash
+# CMake / CTest
+ctest --preset debug --output-on-failure
+
+# GNU Make (runs GTest + integration + header check)
+make -j24 test
+```
 
 ## License
 

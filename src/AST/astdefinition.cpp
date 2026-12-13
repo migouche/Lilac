@@ -2,7 +2,7 @@
 // Created by migouche on 6/7/25.
 //
 
-#include "../../include/AST/astdefinition.h"
+#include "AST/astdefinition.h"
 
 #include <iostream>
 #include <utility>
