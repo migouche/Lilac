@@ -39,19 +39,10 @@ llvm::Value* ASTDefinition::codegen(CodegenContext& parser_data) const
         }
 
         // Create or update the global variable
-        llvm::GlobalVariable* gv = module->getGlobalVariable(name);
-        if (!gv) {
-            gv = new llvm::GlobalVariable(
-                *module,
-                initVal->getType(),
-                /*isConstant=*/false,
-                llvm::GlobalValue::ExternalLinkage,
-                constInit,
-                name
-            );
-        } else {
-            gv->setInitializer(constInit);
-        }
+        llvm::GlobalVariable* gv =
+            module->getOrInsertGlobal(name, initVal->getType());
+        gv->setInitializer(constInit);
+        gv->setConstant(false);
 
         parser_data.add_binding(
             name, CodegenContext::Binding{gv, initVal->getType()},

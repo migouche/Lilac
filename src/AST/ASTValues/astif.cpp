@@ -3,10 +3,16 @@
 //
 
 #include "AST/ASTValues/astif.h"
-#include "codegen/codegen_context.h"
+
+#include <string>
+#include <utility>
+#include <vector>
+
 #include <llvm/IR/BasicBlock.h>
 #include <llvm/IR/Constants.h>
 #include <llvm/IR/IRBuilder.h>
+
+#include "codegen/codegen_context.h"
 
 namespace lilac {
 
@@ -21,10 +27,20 @@ llvm::Value *ASTIf::codegen(CodegenContext &parser_data) {
 
     // Emit condition
     llvm::Value *condV = condition->codegen(parser_data);
-    if (!condV) return nullptr;
+    if (!condV) {
+        parser_data.report(Diagnostic{Severity::Error, {},
+                                      "failed to lower 'if' condition"});
+        return nullptr;
+    }
 
-    // Normalize to i1
+    // Normalize an integer condition to i1.
     llvm::Value *condBool;
+    if (!condV->getType()->isIntegerTy()) {
+        parser_data.report(Diagnostic{
+            Severity::Error, {},
+            "'if' condition must be an integer"});
+        return nullptr;
+    }
     if (condV->getType()->isIntegerTy(1)) {
         condBool = condV;
     } else {
@@ -32,39 +48,100 @@ llvm::Value *ASTIf::codegen(CodegenContext &parser_data) {
         condBool = builder.CreateICmpNE(condV, zero, "ifcond");
     }
 
-    // Parent function
-    llvm::Function *parent = builder.GetInsertBlock()->getParent();
+    llvm::BasicBlock *current = builder.GetInsertBlock();
+    if (current == nullptr || current->getParent() == nullptr) {
+        parser_data.report(Diagnostic{Severity::Error, {},
+                                      "'if' expression outside a function"});
+        return nullptr;
+    }
+    if (current->hasTerminator()) {
+        parser_data.report(Diagnostic{
+            Severity::Error, {},
+            "'if' expression follows an existing terminator"});
+        return nullptr;
+    }
 
-    // Create blocks — attach them directly to `parent`
-    llvm::BasicBlock *thenBB  = llvm::BasicBlock::Create(ctx, "then", parent);
-    llvm::BasicBlock *elseBB  = llvm::BasicBlock::Create(ctx, "else", parent);
-    llvm::BasicBlock *mergeBB = llvm::BasicBlock::Create(ctx, "ifcont", parent);
+    llvm::Function *parent = current->getParent();
 
-    // Conditional branch
+    llvm::BasicBlock *thenBB =
+        llvm::BasicBlock::Create(ctx, "then", parent);
+    llvm::BasicBlock *elseBB =
+        llvm::BasicBlock::Create(ctx, "else", parent);
+    llvm::BasicBlock *mergeBB =
+        llvm::BasicBlock::Create(ctx, "ifcont", parent);
+
     builder.CreateCondBr(condBool, thenBB, elseBB);
 
-    // Then block
+    struct Incoming {
+        llvm::Value *value;
+        llvm::BasicBlock *block;
+    };
+    std::vector<Incoming> incoming;
+    incoming.reserve(2);
+
+    // Then block. A branch that ends in a terminator contributes no value.
     builder.SetInsertPoint(thenBB);
     llvm::Value *thenV = then_branch->codegen(parser_data);
-    if (!thenV) return nullptr;
-    builder.CreateBr(mergeBB);
-    thenBB = builder.GetInsertBlock(); // In case codegen inserted new blocks
+    llvm::BasicBlock *thenEnd = builder.GetInsertBlock();
+    if (thenEnd == nullptr) {
+        parser_data.report(Diagnostic{Severity::Error, {},
+                                      "'if' then-branch left no insertion point"});
+        return nullptr;
+    }
+    if (thenV != nullptr && !thenEnd->hasTerminator()) {
+        builder.CreateBr(mergeBB);
+        incoming.push_back({thenV, thenEnd});
+    } else if (thenV == nullptr && !thenEnd->hasTerminator()) {
+        parser_data.report(Diagnostic{Severity::Error, {},
+                                      "failed to lower 'if' then-branch"});
+        return nullptr;
+    }
 
-    // Else block
+    // Else block.
     builder.SetInsertPoint(elseBB);
     llvm::Value *elseV = else_branch->codegen(parser_data);
-    if (!elseV) return nullptr;
-    builder.CreateBr(mergeBB);
-    elseBB = builder.GetInsertBlock();
+    llvm::BasicBlock *elseEnd = builder.GetInsertBlock();
+    if (elseEnd == nullptr) {
+        parser_data.report(Diagnostic{Severity::Error, {},
+                                      "'if' else-branch left no insertion point"});
+        return nullptr;
+    }
+    if (elseV != nullptr && !elseEnd->hasTerminator()) {
+        builder.CreateBr(mergeBB);
+        incoming.push_back({elseV, elseEnd});
+    } else if (elseV == nullptr && !elseEnd->hasTerminator()) {
+        parser_data.report(Diagnostic{Severity::Error, {},
+                                      "failed to lower 'if' else-branch"});
+        return nullptr;
+    }
 
-    // Merge block
+    // Merge block. When both arms terminate, the merge block is unreachable
+    // and the 'if' expression produces no value.
     builder.SetInsertPoint(mergeBB);
+    if (incoming.empty()) {
+        if (elseEnd->hasTerminator()) {
+            builder.SetInsertPoint(elseEnd);
+        } else if (thenEnd->hasTerminator()) {
+            builder.SetInsertPoint(thenEnd);
+        }
+        mergeBB->eraseFromParent();
+        return nullptr;
+    }
 
-    // PHI node
-    if (thenV->getType() != elseV->getType()) return nullptr;
-    auto *phi = builder.CreatePHI(thenV->getType(), 2, "iftmp");
-    phi->addIncoming(thenV, thenBB);
-    phi->addIncoming(elseV, elseBB);
+    for (const auto& arm : incoming) {
+        if (arm.value->getType() != incoming.front().value->getType()) {
+            parser_data.report(Diagnostic{
+                Severity::Error, {},
+                "'if' branches produce mismatched types"});
+            return nullptr;
+        }
+    }
+
+    auto *phi = builder.CreatePHI(incoming.front().value->getType(),
+                                  incoming.size(), "iftmp");
+    for (const auto& arm : incoming) {
+        phi->addIncoming(arm.value, arm.block);
+    }
     return phi;
 }
 

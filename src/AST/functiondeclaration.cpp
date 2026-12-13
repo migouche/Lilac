@@ -45,35 +45,62 @@ std::ostream& FunctionDeclaration::print(std::ostream& os) const {
 }
 
 llvm::Function *FunctionDeclaration::prototype_codegen(CodegenContext& parser_data) const{
-    /*std::vector<llvm::Type*> dom(domain.size(), llvm::Type::getInt32Ty(*parser_data.context));
-    llvm::FunctionType* ft =
-            llvm::FunctionType::get(llvm::Type::getInt32Ty(
-                    *parser_data.context), dom, false);
-    llvm::Function* f =
-            llvm::Function::Create(ft,
-                                   llvm::Function::ExternalLinkage,
-                                   name, *parser_data.module);
-
-    unsigned char i = 'a';
-    for(auto& arg: f->args())
-        arg.setName(std::string(1, i++)); // dont have names?? for now so im using letters of the alphabet
-    return f;*/
+    if (codomain.empty()) {
+        parser_data.report(Diagnostic{
+            Severity::Error, {},
+            "function '" + name + "' has an empty codomain"});
+        return nullptr;
+    }
+    if (domain.empty()) {
+        parser_data.report(Diagnostic{
+            Severity::Error, {},
+            "function '" + name + "' has an empty domain"});
+        return nullptr;
+    }
+    if (cases.empty()) {
+        parser_data.report(Diagnostic{
+            Severity::Error, {},
+            "function '" + name + "' has no cases"});
+        return nullptr;
+    }
 
     std::vector<llvm::Type*> dom;
+    dom.reserve(domain.size());
     for(const auto& token: domain) {
-        if(token.get_value() != "void")
-            dom.push_back(parser_data.get_primitive(token.get_value()));
+        if(token.get_value() == "void")
+            continue;
+        llvm::Type* type = parser_data.get_primitive(token.get_value());
+        if (type == nullptr) {
+            parser_data.report(Diagnostic{
+                Severity::Error, {},
+                "unknown domain type '" + token.get_value() + "' in function '" +
+                    name + "'"});
+            return nullptr;
+        }
+        dom.push_back(type);
     }
-    llvm::Type* returnType = parser_data.get_primitive(codomain.front().get_value());
+
+    llvm::Type* returnType =
+        parser_data.get_primitive(codomain.front().get_value());
+    if (returnType == nullptr) {
+        parser_data.report(Diagnostic{
+            Severity::Error, {},
+            "unknown codomain type '" + codomain.front().get_value() +
+                "' in function '" + name + "'"});
+        return nullptr;
+    }
 
     llvm::FunctionType* ft = llvm::FunctionType::get(returnType, dom, false);
     llvm::Function* f = llvm::Function::Create(ft, llvm::Function::ExternalLinkage, name, *parser_data.module);
     if (cases.size() <= 1) // use those names
     {
-        int i = 0;
+        unsigned i = 0;
         char n = 'a';
         for (const auto& input: cases.front().inputs)
         {
+            if (i >= f->arg_size()) {
+                break;
+            }
             if (auto var = dynamic_cast<Variable*>(input.get())) {
                 if (var->get_name() != "void" && var->get_name() != "_") {
                     f->getArg(i++)->setName(var->get_name());
@@ -94,6 +121,12 @@ llvm::Function *FunctionDeclaration::prototype_codegen(CodegenContext& parser_da
 }
 
 llvm::Function* FunctionDeclaration::codegen(CodegenContext& parser_data) const {
+    // Prototype lowering reports the root cause; never touch front() on an
+    // empty vector.
+    if (codomain.empty() || domain.empty() || cases.empty()) {
+        return nullptr;
+    }
+
     // get or create function prototype
     llvm::Function* f = parser_data.module->getFunction(name);
     if (!f) f = prototype_codegen(parser_data);
@@ -134,7 +167,13 @@ llvm::Function* FunctionDeclaration::codegen(CodegenContext& parser_data) const 
             }
         } else {
             // Error in body codegen; the underlying node already reported it.
-            f->eraseFromParent();
+            // Keep the builder's block well formed instead of erasing a
+            // function the builder still references.
+            if (llvm::BasicBlock* block =
+                    parser_data.builder->GetInsertBlock();
+                block != nullptr && !block->hasTerminator()) {
+                parser_data.builder->CreateUnreachable();
+            }
             parser_data.exit_scope();
             return nullptr;
         }
@@ -256,10 +295,16 @@ llvm::Function* FunctionDeclaration::codegen(CodegenContext& parser_data) const 
             ++argIt;
         }
         
-        if (llvm::Value* retV = output->codegen(parser_data)) {
+        llvm::Value* retV = output ? output->codegen(parser_data) : nullptr;
+        if (retV) {
             parser_data.builder->CreateRet(retV);
         } else {
             // Error in case body; the underlying node already reported it.
+            if (llvm::BasicBlock* block =
+                    parser_data.builder->GetInsertBlock();
+                block != nullptr && !block->hasTerminator()) {
+                parser_data.builder->CreateUnreachable();
+            }
         }
         parser_data.exit_scope();
 

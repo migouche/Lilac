@@ -5,6 +5,7 @@
 #ifndef LILAC_CODEGEN_CODEGEN_CONTEXT_H
 #define LILAC_CODEGEN_CODEGEN_CONTEXT_H
 
+#include <cstddef>
 #include <memory>
 #include <optional>
 #include <string>
@@ -34,6 +35,7 @@ public:
     // Scopes are a stack; lookups walk from the innermost scope outwards.
     void enter_scope();
     void exit_scope();
+    [[nodiscard]] std::size_t scope_depth() const { return values_.size(); }
     void add_binding(const std::string& name, Binding binding, bool global);
     [[nodiscard]] std::optional<Binding> lookup(const std::string& name) const;
 
