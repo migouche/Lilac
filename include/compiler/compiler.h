@@ -9,7 +9,6 @@
 #include <memory>
 #include <string>
 #include <string_view>
-#include <vector>
 
 #include "AST/asttree.h"
 #include "compiler/settings.h"
@@ -31,24 +30,28 @@ struct CompiledModule {
     std::unique_ptr<llvm::Module> module;
 };
 
+// Register the native target, assembler printer, and parser once per process.
+void initialize_targets();
+
 // Parse a translation unit held in memory. `source` must outlive the call.
 std::expected<ASTTree, Diagnostic> parse_source(std::string_view source,
                                                 std::string_view filename);
+
+// Read and parse one file.
+std::expected<ASTTree, Diagnostic> parse_file(
+    const std::filesystem::path& path);
 
 // Parse and lower a translation unit to a verified LLVM module.
 std::expected<CompiledModule, Diagnostic> compile_source_to_module(
     std::string_view source, std::string_view filename);
 
-// Transitional driver used by main while the full driver lands.
-class Compiler {
-private:
-    std::unique_ptr<CodegenContext> data;
+// Parse and lower every input into one verified module. The module uses the
+// native target triple and data layout.
+std::expected<CompiledModule, Diagnostic> build_module(
+    const std::vector<std::filesystem::path>& inputs, bool verify = true);
 
-public:
-    explicit Compiler(const std::vector<std::string>& files,
-                      const std::string& output = "a.out", int O = 0,
-                      bool debug = false);
-};
+// Run the optimization pipeline over `module` and emit the requested artifact.
+std::expected<CompileResult, Diagnostic> compile(const CompilerOptions& options);
 
 }  // namespace lilac
 
