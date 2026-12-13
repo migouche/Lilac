@@ -19,7 +19,7 @@ std::ostream& ASTDefinition::print(std::ostream& os) const
     return os;
 }
 
-llvm::Value* ASTDefinition::codegen(ParserData& parser_data) const
+llvm::Value* ASTDefinition::codegen(CodegenContext& parser_data) const
 {
     auto& builder = *parser_data.builder;
     llvm::Module* module = parser_data.module.get();
@@ -32,7 +32,9 @@ llvm::Value* ASTDefinition::codegen(ParserData& parser_data) const
         // Must be a constant for a global
         auto* constInit = llvm::dyn_cast<llvm::Constant>(initVal);
         if (!constInit) {
-            llvm::errs() << "Global initializer '" << name << "' is not a constant\n";
+            parser_data.report(Diagnostic{
+                Severity::Error, {},
+                "global initializer '" + name + "' is not a constant"});
             return nullptr;
         }
 
@@ -51,7 +53,9 @@ llvm::Value* ASTDefinition::codegen(ParserData& parser_data) const
             gv->setInitializer(constInit);
         }
 
-        parser_data.add_value(name, gv, initVal->getType(), /*global=*/true);
+        parser_data.add_binding(
+            name, CodegenContext::Binding{gv, initVal->getType()},
+            /*global=*/true);
         return gv;
     } else {
         // Local alloca in entry block
@@ -59,7 +63,9 @@ llvm::Value* ASTDefinition::codegen(ParserData& parser_data) const
         llvm::IRBuilder<> tmpB(&fn->getEntryBlock(), fn->getEntryBlock().begin());
         llvm::AllocaInst* alloca = tmpB.CreateAlloca(initVal->getType(), /*arraySize=*/nullptr, name);
         builder.CreateStore(initVal, alloca);
-        parser_data.add_value(name, alloca, initVal->getType(), /*global=*/false);
+        parser_data.add_binding(
+            name, CodegenContext::Binding{alloca, initVal->getType()},
+            /*global=*/false);
         return alloca;
     }
 }

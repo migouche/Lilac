@@ -10,7 +10,7 @@
 
 #include "lexer/token.h"
 #include "astvalue.h"
-#include "parser/parser_data.h"
+#include "codegen/codegen_context.h"
 
 namespace lilac {
 
@@ -20,7 +20,7 @@ struct FunctionCase
     std::vector<std::unique_ptr<ASTValue>> inputs;
     std::unique_ptr<ASTValue> output;
 
-    [[nodiscard]] llvm::Value* codegen(ParserData&) const;
+    [[nodiscard]] llvm::Value* codegen(CodegenContext&) const;
 
     std::ostream& print(std::ostream& os) const;
     friend std::ostream& operator<<(std::ostream& os, const FunctionCase& fc) {
@@ -42,8 +42,8 @@ public:
     friend std::ostream& operator<<(std::ostream& os, const FunctionDeclaration& fd) {
         return fd.print(os);
     }
-    [[nodiscard]] llvm::Function* codegen(ParserData&) const;
-    [[nodiscard]] llvm::Function* prototype_codegen(ParserData&) const;
+    [[nodiscard]] llvm::Function* codegen(CodegenContext&) const;
+    [[nodiscard]] llvm::Function* prototype_codegen(CodegenContext&) const;
 
 };
 

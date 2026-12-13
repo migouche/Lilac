@@ -18,7 +18,7 @@ public:
     explicit Tuple(std::vector<std::unique_ptr<ASTValue>> elements); //
 
     std::ostream& print(std::ostream& os) const override;
-    llvm::Value * codegen(ParserData&) override;
+    llvm::Value * codegen(CodegenContext&) override;
 private:
     std::vector<std::unique_ptr<ASTValue>> elements;
 };

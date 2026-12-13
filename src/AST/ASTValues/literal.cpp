@@ -7,7 +7,7 @@
 
 #include <utility>
 #include <iostream>
-#include "parser/parser_data.h"
+#include "codegen/codegen_context.h"
 
 namespace lilac {
 
@@ -18,7 +18,7 @@ std::ostream& Literal::print(std::ostream& os) const {
     return os;
 }
 
-llvm::Value *Literal::codegen(ParserData& parser_data) {
+llvm::Value *Literal::codegen(CodegenContext& parser_data) {
     //TODO: WE WILL ONLY USE INTS FOR NOW
     if (this->value == "true") return llvm::ConstantInt::getTrue(*parser_data.context);
     if (this->value == "false") return llvm::ConstantInt::getFalse(*parser_data.context);

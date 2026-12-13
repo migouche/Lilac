@@ -7,7 +7,7 @@
 
 #include <llvm/IR/Value.h>
 #include <iostream>
-#include "parser/parser_data.h"
+#include "codegen/codegen_context.h"
 
 namespace lilac {
 
@@ -24,7 +24,7 @@ public:
         return node.print(os);
     }
 
-    virtual llvm::Value* codegen(ParserData&) = 0;
+    virtual llvm::Value* codegen(CodegenContext&) = 0;
 };
 
 

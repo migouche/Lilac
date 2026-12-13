@@ -1,5 +1,5 @@
 #include "AST/enumdeclaration.h"
-#include "parser/parser_data.h"
+#include "codegen/codegen_context.h"
 
 namespace lilac {
 
@@ -21,8 +21,8 @@ std::ostream& EnumDeclaration::print(std::ostream& os) const {
     return os;
 }
 
-void EnumDeclaration::codegen(ParserData& data) const {
-    // Phase 1: register the enum in ParserData for semantic analysis
+void EnumDeclaration::codegen(CodegenContext& data) const {
+    // Phase 1: register the enum in CodegenContext for semantic analysis
     data.register_enum(name, variants);
 }
 

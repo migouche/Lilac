@@ -25,9 +25,8 @@
 #include <clang/Frontend/TextDiagnosticPrinter.h>
 
 #include "compiler/compiler.h"
-#include "compiler/llvm-primitives/llvmops.h"
 #include "parser/parser.h"
-#include "parser/parser_data.h"
+#include "codegen/codegen_context.h"
 
 namespace lilac {
 
@@ -55,13 +54,23 @@ std::expected<CompiledModule, Diagnostic> compile_source_to_module(
     }
 
     try {
-        auto data = std::make_unique<ParserData>();
-        LLVMOps::init(*data);
-        tree->codegen(*data);
+        CodegenContext codegen;
+        tree->codegen(codegen);
+
+        if (const auto& error = codegen.error()) {
+            return std::unexpected(*error);
+        }
+
+        std::string verifier_message;
+        llvm::raw_string_ostream verifier_stream(verifier_message);
+        if (llvm::verifyModule(*codegen.module, &verifier_stream)) {
+            return std::unexpected(make_error(
+                filename, "invalid LLVM module:\n" + verifier_stream.str()));
+        }
 
         CompiledModule result;
-        result.context = std::move(data->context);
-        result.module = std::move(data->module);
+        result.context = std::move(codegen.context);
+        result.module = std::move(codegen.module);
         return result;
     } catch (const std::exception& e) {
         return std::unexpected(make_error(filename, e.what()));
@@ -74,8 +83,7 @@ Compiler::Compiler(const std::vector<std::string>& files, const std::string& out
         std::cout << "Using LLVM version: " << LLVM_VERSION_STRING << std::endl;
     }
 
-    data = std::make_unique<ParserData>();
-    LLVMOps::init(*data);
+    data = std::make_unique<CodegenContext>();
 
     std::vector<ASTTree> trees;
     for (const auto& file : files) {
@@ -90,6 +98,10 @@ Compiler::Compiler(const std::vector<std::string>& files, const std::string& out
 
     for (const auto& tree : trees) {
         tree.codegen(*data);
+        if (const auto& error = data->error()) {
+            std::cerr << error->to_string() << std::endl;
+            return;
+        }
     }
 
     llvm::InitializeNativeTarget();

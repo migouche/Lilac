@@ -1,29 +1,28 @@
 //
 // Created by migouche on 04-Nov-24.
 //
-#include <iostream>
+
 #include "AST/ASTValues/variable.h"
+
+#include <string>
+
+#include "codegen/codegen_context.h"
 
 namespace lilac {
 
-llvm::Value *Variable::codegen(ParserData &parser_data) {
-    //return parser_data.get_value(name);
-    const auto v = parser_data.get_value(name);
-    if (!v) {
-        std::cerr << "Variable '" << name << "' not found in symbol table." << std::endl;
+llvm::Value *Variable::codegen(CodegenContext &context) {
+    const auto binding = context.lookup(name);
+    if (!binding) {
+        context.report(Diagnostic{Severity::Error, {},
+                                  "variable '" + name + "' not found"});
         return nullptr;
     }
 
-    if (v->getType()->isPointerTy())
-    {
-        auto* elemTy = parser_data.get_type(name);
-        if (!elemTy) {
-            std::cerr << "Variable '" << name << "' has no type." << std::endl;
-            return nullptr;
-        }
-        return parser_data.builder->CreateLoad(elemTy, v, "load_" + name);
+    if (binding->value->getType()->isPointerTy()) {
+        return context.builder->CreateLoad(binding->type, binding->value,
+                                           "load_" + name);
     }
-    return v;
+    return binding->value;
 }
 
 Variable::Variable(const Token& token): name(token.get_value()) {}

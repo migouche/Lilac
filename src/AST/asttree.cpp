@@ -44,7 +44,7 @@ void ASTTree::add_child(std::unique_ptr<EnumDeclaration> node) {
 
 ASTTree::ASTTree(): children(std::vector<TopLevelDeclaration>()) {}
 
-void ASTTree::codegen(ParserData& data) const{
+void ASTTree::codegen(CodegenContext& data) const{
     // pass 0, codegen enums
     for (const auto& child: children) {
         if (std::holds_alternative<std::unique_ptr<EnumDeclaration>>(child)) {

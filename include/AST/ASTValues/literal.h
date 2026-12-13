@@ -19,7 +19,7 @@ public:
     explicit Literal(const Token& token);
 
     std::ostream& print(std::ostream& os) const override;
-    llvm::Value * codegen(ParserData&) override;
+    llvm::Value * codegen(CodegenContext&) override;
     const std::string& get_value() const { return value; }
 
 };

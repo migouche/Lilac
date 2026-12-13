@@ -20,7 +20,7 @@ std::ostream& Tuple::print(std::ostream& os) const {
     return os;
 }
 
-llvm::Value *Tuple::codegen(ParserData&) {
+llvm::Value *Tuple::codegen(CodegenContext&) {
     return nullptr;
 }
 

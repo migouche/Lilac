@@ -14,7 +14,7 @@ struct EnumVariant {
     std::optional<std::string> payload_type;
 };
 
-class ParserData;
+class CodegenContext;
 
 class EnumDeclaration {
 public:
@@ -23,7 +23,7 @@ public:
     friend std::ostream& operator<<(std::ostream& os, const EnumDeclaration& decl) {
         return decl.print(os);
     }
-    void codegen(ParserData& data) const;
+    void codegen(CodegenContext& data) const;
 private:
     std::string name;
     std::vector<EnumVariant> variants;

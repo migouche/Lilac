@@ -53,14 +53,14 @@ set(LILAC_LIB_SOURCES
     src/AST/enumdeclaration.cpp
     src/AST/functiondeclaration.cpp
     src/compiler/compiler.cpp
-    src/compiler/llvm-primitives/llvmops.cpp
     src/core/diagnostic.cpp
     src/lexer/source.cpp
     src/lexer/token.cpp
     src/lexer/tokenizer.cpp
     src/lexer/tokenkind.cpp
     src/parser/parser.cpp
-    src/parser/parser_data.cpp
+    src/codegen/builtins.cpp
+    src/codegen/codegen_context.cpp
 )
 
 # ---------------------------------------------------------------------------

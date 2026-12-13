@@ -4,8 +4,6 @@
 
 #include "AST/ASTValues/astblock.h"
 
-#include <iostream>
-
 namespace lilac {
 
 ASTBlock::ASTBlock(std::vector<std::unique_ptr<ASTDefinition>> definitions, std::unique_ptr<ASTValue> tail_expression):
@@ -25,13 +23,14 @@ std::ostream& ASTBlock::print(std::ostream& os) const
 
 
 
-llvm::Value* ASTBlock::codegen(ParserData& parser_data)
+llvm::Value* ASTBlock::codegen(CodegenContext& parser_data)
 {
     parser_data.enter_scope();
-    llvm::Value* last = nullptr;
     for (const auto& def : definitions) {
         if (!def->codegen(parser_data)) {
-            std::cerr << "Failed to codegen definition inside block." << std::endl;
+            parser_data.report(Diagnostic{Severity::Error, {},
+                                          "failed to lower definition '" +
+                                              def->get_name() + "'"});
             parser_data.exit_scope();
             return nullptr;
         }

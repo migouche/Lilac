@@ -20,7 +20,8 @@ public:
     friend std::ostream& operator<<(std::ostream& os, const ASTDefinition& def) {
         return def.print(os);
     }
-    [[nodiscard]] llvm::Value* codegen(ParserData&) const;
+    [[nodiscard]] llvm::Value* codegen(CodegenContext&) const;
+    [[nodiscard]] const std::string& get_name() const { return name; }
 private:
     bool global;
     std::string name;

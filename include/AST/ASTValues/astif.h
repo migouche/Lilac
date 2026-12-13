@@ -19,7 +19,7 @@ public:
     [[nodiscard]] ASTValue* get_then_branch() const { return then_branch.get(); }
     [[nodiscard]] ASTValue* get_else_branch() const { return else_branch.get(); }
 
-    llvm::Value *codegen(ParserData &parser_data) override;
+    llvm::Value *codegen(CodegenContext &parser_data) override;
     std::ostream& print(std::ostream& os) const override;
 
 private:

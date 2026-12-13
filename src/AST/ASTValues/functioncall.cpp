@@ -2,12 +2,16 @@
 // Created by migouche on 20/09/23.
 //
 
-#include <iostream>
-#include <utility>
-#include "parser/parser_data.h"
 #include "AST/ASTValues/functioncall.h"
 
+#include <string>
+#include <utility>
+#include <vector>
+
 #include <llvm/IR/Module.h>
+
+#include "codegen/builtins.h"
+#include "codegen/codegen_context.h"
 
 namespace lilac {
 
@@ -26,28 +30,40 @@ FunctionCall::FunctionCall(std::string  name, std::vector<std::unique_ptr<ASTVal
     name(std::move(name)), arguments(std::move(arguments)){}
 
 
-llvm::Value *FunctionCall::codegen(ParserData& parser_data) {
-    llvm::Function *callee = parser_data.module->getFunction(name);
-    if(!callee) {
-        std::cerr << "Unknown reference to: " << name << std::endl;
-        throw std::runtime_error("Unknown function call");
+llvm::Value *FunctionCall::codegen(CodegenContext& context) {
+    std::vector<llvm::Value*> values;
+    values.reserve(arguments.size());
+    for (const auto& argument : arguments) {
+        llvm::Value* value = argument->codegen(context);
+        if (value == nullptr) {
+            return nullptr;
+        }
+        values.push_back(value);
     }
 
-    if(callee->arg_size() != arguments.size())
-    {
-        std::cerr << "Incorrect number of arguments, expected " << callee->arg_size()
-        << ", got " << arguments.size() << std::endl;
+    if (const auto builtin = lookup_builtin(name)) {
+        return emit_builtin(*builtin, context, values, name + "_tmp");
+    }
+
+    llvm::Function* callee = context.module->getFunction(name);
+    if (callee == nullptr) {
+        context.report(Diagnostic{Severity::Error, {},
+                                  "unknown function '" + name + "'"});
         return nullptr;
     }
 
-    std::vector<llvm::Value*> args_v;
-    for(const auto& arg: arguments)
-    {
-        args_v.push_back(arg->codegen(parser_data));
-        if(!args_v.back())
-            return nullptr;
+    if (callee->arg_size() != values.size()) {
+        context.report(Diagnostic{
+            Severity::Error,
+            {},
+            "function '" + name + "' expects " +
+                std::to_string(callee->arg_size()) + " arguments, got " +
+                std::to_string(values.size()),
+        });
+        return nullptr;
     }
-    return parser_data.builder->CreateCall(callee, args_v, "calltmp");
+
+    return context.builder->CreateCall(callee, values, "calltmp");
 }
 
 }  // namespace lilac

@@ -11,7 +11,7 @@
 #include <variant>
 #include "AST/astdefinition.h"
 #include "functiondeclaration.h"
-#include "parser/parser_data.h"
+#include "codegen/codegen_context.h"
 #include "enumdeclaration.h"
 
 namespace lilac {
@@ -34,7 +34,7 @@ public:
     }
     ASTTree();
     explicit ASTTree(std::vector<TopLevelDeclaration>);
-    void codegen(ParserData&) const;
+    void codegen(CodegenContext&) const;
 
     [[nodiscard]] std::size_t size() const { return children.size(); }
     [[nodiscard]] bool empty() const { return children.empty(); }

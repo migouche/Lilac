@@ -3,7 +3,7 @@
 //
 
 #include "AST/functiondeclaration.h"
-#include "parser/parser_data.h"
+#include "codegen/codegen_context.h"
 #include "AST/ASTValues/variable.h"
 #include "AST/ASTValues/literal.h"
 #include "AST/ASTValues/enumaccess.h"
@@ -44,7 +44,7 @@ std::ostream& FunctionDeclaration::print(std::ostream& os) const {
     return os;
 }
 
-llvm::Function *FunctionDeclaration::prototype_codegen(ParserData& parser_data) const{
+llvm::Function *FunctionDeclaration::prototype_codegen(CodegenContext& parser_data) const{
     /*std::vector<llvm::Type*> dom(domain.size(), llvm::Type::getInt32Ty(*parser_data.context));
     llvm::FunctionType* ft =
             llvm::FunctionType::get(llvm::Type::getInt32Ty(
@@ -93,7 +93,7 @@ llvm::Function *FunctionDeclaration::prototype_codegen(ParserData& parser_data) 
     return f;
 }
 
-llvm::Function* FunctionDeclaration::codegen(ParserData& parser_data) const {
+llvm::Function* FunctionDeclaration::codegen(CodegenContext& parser_data) const {
     // get or create function prototype
     llvm::Function* f = parser_data.module->getFunction(name);
     if (!f) f = prototype_codegen(parser_data);
@@ -116,7 +116,10 @@ llvm::Function* FunctionDeclaration::codegen(ParserData& parser_data) const {
                  if (var->get_name() != "_") {
                      llvm::Value* arg_val = &*arg_it;
                      std::string arg_name = var->get_name();
-                     parser_data.add_value(arg_name, arg_val, arg_val->getType(), false);
+                     parser_data.add_binding(
+                         arg_name,
+                         CodegenContext::Binding{arg_val, arg_val->getType()},
+                         false);
                  }
              }
              if (arg_it != f->arg_end()) ++arg_it;
@@ -125,14 +128,13 @@ llvm::Function* FunctionDeclaration::codegen(ParserData& parser_data) const {
         //codegen the body & return
         llvm::Value* retV = cases.front().codegen(parser_data);
         if (retV) {
-            // Check if block already has terminator (e.g. from nested control flow - unlikely for single expr but possible if expression involves control flow)
-            if (!parser_data.builder->GetInsertBlock()->getTerminator()) {
+            // Only add a terminator when the body did not already emit one.
+            if (!parser_data.builder->GetInsertBlock()->hasTerminator()) {
                  parser_data.builder->CreateRet(retV);
             }
         } else {
-            // Error in body codegen
-            std::cerr << "Codegen failed for function body: " << name << std::endl;
-            f->eraseFromParent(); // Remove the broken function from module
+            // Error in body codegen; the underlying node already reported it.
+            f->eraseFromParent();
             parser_data.exit_scope();
             return nullptr;
         }
@@ -182,8 +184,15 @@ llvm::Function* FunctionDeclaration::codegen(ParserData& parser_data) const {
                 }
             } else if (auto enumacc = dynamic_cast<EnumAccess*>(tok.get())) {
                 // Determine the integer tag index of this enum variant
-                std::string enum_name = parser_data.get_enum_for_variant(enumacc->get_variant_name());
-                auto variants = parser_data.get_enum(enum_name);
+                const std::string* enum_name =
+                    parser_data.get_enum_for_variant(enumacc->get_variant_name());
+                if (enum_name == nullptr) {
+                    continue;
+                }
+                const auto* variants = parser_data.get_enum(*enum_name);
+                if (variants == nullptr) {
+                    continue;
+                }
                 int tag_index = -1;
                 for (size_t k = 0; k < variants->size(); ++k) {
                     if ((*variants)[k].name == enumacc->get_variant_name()) {
@@ -223,7 +232,10 @@ llvm::Function* FunctionDeclaration::codegen(ParserData& parser_data) const {
             
             if (auto var = dynamic_cast<Variable*>(tok.get())) {
                 if (var->get_name() != "_") {
-                    parser_data.add_value(var->get_name(), *argIt, (*argIt)->getType(), false);
+                    parser_data.add_binding(
+                        var->get_name(),
+                        CodegenContext::Binding{*argIt, (*argIt)->getType()},
+                        false);
                 }
             } else if (auto enumacc = dynamic_cast<EnumAccess*>(tok.get())) {
                 // Extract and bind payload
@@ -232,7 +244,11 @@ llvm::Function* FunctionDeclaration::codegen(ParserData& parser_data) const {
                     if (auto var = dynamic_cast<Variable*>(p.get())) {
                         if (var->get_name() != "_") {
                             llvm::Value* payload_val = parser_data.builder->CreateExtractValue(*argIt, 1);
-                            parser_data.add_value(var->get_name(), payload_val, payload_val->getType(), false);
+                            parser_data.add_binding(
+                                var->get_name(),
+                                CodegenContext::Binding{payload_val,
+                                                        payload_val->getType()},
+                                false);
                         }
                     }
                 }
@@ -243,9 +259,7 @@ llvm::Function* FunctionDeclaration::codegen(ParserData& parser_data) const {
         if (llvm::Value* retV = output->codegen(parser_data)) {
             parser_data.builder->CreateRet(retV);
         } else {
-             // Error in case body
-             std::cerr << "Codegen failed for case " << i << " in " << name << std::endl;
-             // Should we erase function effectively?
+            // Error in case body; the underlying node already reported it.
         }
         parser_data.exit_scope();
 
@@ -273,7 +287,7 @@ std::ostream& FunctionCase::print(std::ostream& os) const {
     return os;
 }
 
-llvm::Value *FunctionCase::codegen(ParserData& parser_data) const {
+llvm::Value *FunctionCase::codegen(CodegenContext& parser_data) const {
     return output->codegen(parser_data);
 }
 

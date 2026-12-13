@@ -3,7 +3,7 @@
 //
 
 #include "AST/ASTValues/astif.h"
-#include "parser/parser_data.h"
+#include "codegen/codegen_context.h"
 #include <llvm/IR/BasicBlock.h>
 #include <llvm/IR/Constants.h>
 #include <llvm/IR/IRBuilder.h>
@@ -15,7 +15,7 @@ ASTIf::ASTIf(std::unique_ptr<ASTValue> condition, std::unique_ptr<ASTValue> then
 condition(std::move(condition)), then_branch(std::move(then_branch)), else_branch(std::move(else_branch)) {}
 
 
-llvm::Value *ASTIf::codegen(ParserData &parser_data) {
+llvm::Value *ASTIf::codegen(CodegenContext &parser_data) {
     llvm::IRBuilder<> &builder = *parser_data.builder;
     llvm::LLVMContext &ctx = *parser_data.context;
 

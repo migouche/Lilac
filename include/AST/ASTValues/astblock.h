@@ -15,7 +15,7 @@ class ASTBlock final : public ASTValue
     public:
     ASTBlock(std::vector<std::unique_ptr<ASTDefinition>>, std::unique_ptr<ASTValue>);
     std::ostream& print(std::ostream& os) const override;
-    llvm::Value* codegen(ParserData&) override;
+    llvm::Value* codegen(CodegenContext&) override;
     private:
     std::vector<std::unique_ptr<ASTDefinition>> definitions;
     std::unique_ptr<ASTValue> tail_expression;

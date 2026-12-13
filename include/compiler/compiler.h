@@ -22,7 +22,7 @@ class Module;
 
 namespace lilac {
 
-class ParserData;
+class CodegenContext;
 
 // An LLVM module together with the context that owns every type and constant
 // inside it. The context must outlive the module, so both travel together.
@@ -42,7 +42,7 @@ std::expected<CompiledModule, Diagnostic> compile_source_to_module(
 // Transitional driver used by main while the full driver lands.
 class Compiler {
 private:
-    std::unique_ptr<ParserData> data;
+    std::unique_ptr<CodegenContext> data;
 
 public:
     explicit Compiler(const std::vector<std::string>& files,
