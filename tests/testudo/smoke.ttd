@@ -1,0 +1,7 @@
+#include <testudo/testudo_lc>
+
+define_top_test_node("lilac", (smoke, "Smoke"));
+
+define_test(smoke, "test harness runs") {
+  check(1 == 1)_true();
+}

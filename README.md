@@ -201,21 +201,27 @@ Lilac/
 
 ## Testing
 
-Tests use **GoogleTest** and **CTest** — Testudo is no longer used.
+In-process unit/API tests use **Testudo**; end-to-end checks remain in a shell
+integration script. GoogleTest is no longer used.
 
-- `tests/unit/**` contains unit suites for the lexer, parser, AST, codegen, and
-  driver options.
+- `tests/testudo/**/*.ttd` contains Testudo suites for diagnostics, lexer,
+  parser, codegen, and builtins. Each `.ttd` is compiled into a `.ttb` shared
+  module and run in-process against `liblilac`.
 - `tests/integration.sh` compiles the fixtures, **runs** them, and checks exit
   codes at `-O0` and `-O2`. It also verifies `--emit-llvm` output with
   `llvm-as` and `opt -passes=verify`, checks `-c`/`-S`/`-p`, and confirms invalid
   input fails with a `file:line:column: error:` diagnostic.
 - `tests/header_self_containment.sh` compiles every public header on its own.
 
+Testudo is expected at `~/local/bin/testudo` with headers in `~/local/include`
+and `libtestudo` in `~/local/lib` (override with `TESTUDO_EXECUTABLE` for CMake
+or `TESTUDO` for Make).
+
 ```bash
-# CMake / CTest
+# CMake / CTest (builds .ttb modules, then runs testudo + integration + headers)
 ctest --preset debug --output-on-failure
 
-# GNU Make (runs GTest + integration + header check)
+# GNU Make (runs Testudo + integration + header check)
 make -j24 test
 ```
 

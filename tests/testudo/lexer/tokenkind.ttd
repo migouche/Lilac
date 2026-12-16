@@ -1,0 +1,30 @@
+#include <testudo/testudo_lc>
+
+#include "lexer/tokenkind.h"
+
+using namespace lilac;
+
+define_top_test_node("lilac.lexer", (tokenkind, "TokenKind"));
+
+define_test(tokenkind, "spellings") {
+  check(to_string(TokenKind::Arrow) == "->")_true();
+  check(to_string(TokenKind::EqualEqual) == "==")_true();
+  check(to_string(TokenKind::LeftParen) == "(")_true();
+  check(to_string(TokenKind::RightBrace) == "}")_true();
+  check(to_string(TokenKind::Plus) == "+")_true();
+}
+
+define_test(tokenkind, "from string") {
+  check(kind_from_string("->") == TokenKind::MinusGreater)_true();
+  check(kind_from_string(">=") == TokenKind::GreaterEqual)_true();
+  check(kind_from_string("==") == TokenKind::EqualEqual)_true();
+  check(kind_from_string("<<=") == TokenKind::LessLessEqual)_true();
+  check(kind_from_string("@") == TokenKind::Error)_true();
+}
+
+define_test(tokenkind, "primitive operations") {
+  check(is_primitive_operation(TokenKind::Plus))_true();
+  check(is_primitive_operation(TokenKind::EqualEqual))_true();
+  check(is_primitive_operation(TokenKind::LeftParen))_false();
+  check(is_primitive_operation(TokenKind::Identifier))_false();
+}

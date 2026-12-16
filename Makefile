@@ -29,10 +29,12 @@ OBJECTS := $(SOURCES:src/%.cpp=$(OBJ_DIR)/%.o)
 MAIN_OBJECT := $(OBJ_DIR)/main.o
 DEPS := $(OBJECTS:.o=.d) $(MAIN_OBJECT:.o=.d)
 
-TEST_SOURCES := $(shell find tests/unit -name '*.cpp' 2>/dev/null | sort)
-TEST_OBJECTS := $(TEST_SOURCES:tests/%.cpp=$(OBJ_DIR)/tests/%.o)
-TEST_BIN := $(BIN_DIR)/lilac_tests
-DEPS += $(TEST_OBJECTS:.o=.d)
+TESTUDO ?= $(HOME)/local/bin/testudo
+TESTUDO_INCLUDE := $(HOME)/local/include
+TESTUDO_LIB := $(HOME)/local/lib
+TTD_SOURCES := $(shell find tests/testudo -name '*.ttd' 2>/dev/null | sort)
+TTD_BINS := $(TTD_SOURCES:tests/%.ttd=$(OBJ_DIR)/tests/%.ttb)
+TEST_LIB := $(BUILD_DIR)/liblilac.so
 
 LLVM_CXXFLAGS := $(filter-out -std=% -fno-exceptions,$(shell $(LLVM_CONFIG) --cxxflags))
 LLVM_LDFLAGS := $(shell $(LLVM_CONFIG) --ldflags)
@@ -40,7 +42,7 @@ LLVM_LIBS := $(shell $(LLVM_CONFIG) --link-shared --libs)
 
 CPPFLAGS += -Iinclude -Ilibs $(LLVM_CXXFLAGS) -DLLVM_DISABLE_EXP_DEBUGINFO_ITERATORS
 CXXFLAGS ?= -O2 -g
-CXXFLAGS += -std=c++23 -fexceptions -Wall -Wextra -Wpedantic -Wshadow \
+CXXFLAGS += -std=c++23 -fexceptions -fPIC -Wall -Wextra -Wpedantic -Wshadow \
             -Wnon-virtual-dtor -Woverloaded-virtual \
             -Wimplicit-fallthrough -Wno-unused-parameter
 LDFLAGS += $(LLVM_LDFLAGS)
@@ -59,9 +61,11 @@ endif
 # ---------------------------------------------------------------------------
 # Build
 # ---------------------------------------------------------------------------
-.PHONY: all debug release test run clean format
+.PHONY: all build debug release test run clean format
 
 all: $(BIN)
+
+build: all
 
 release: all
 
@@ -76,23 +80,39 @@ $(OBJ_DIR)/%.o: src/%.cpp
 	@mkdir -p $(dir $@)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -MMD -MP -c $< -o $@
 
-$(TEST_BIN): $(OBJECTS) $(TEST_OBJECTS)
+$(TEST_LIB): $(OBJECTS)
 	@mkdir -p $(dir $@)
-	$(CXX) $(OBJECTS) $(TEST_OBJECTS) -o $@ $(LDFLAGS) $(LDLIBS) -lgtest -lgtest_main -pthread
+	$(CXX) -shared $(OBJECTS) -o $@ $(LDFLAGS) $(LDLIBS)
 
-$(OBJ_DIR)/tests/%.o: tests/%.cpp
+$(OBJ_DIR)/tests/%.ttb: tests/%.ttd $(TEST_LIB)
 	@mkdir -p $(dir $@)
-	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -DLILAC_SOURCE_DIR='"$(CURDIR)"' -MMD -MP -c $< -o $@
+	$(CXX) -std=c++23 -fexceptions -fPIC -shared -Iinclude -Ilibs -I$(TESTUDO_INCLUDE) \
+		$(CPPFLAGS) -DLILAC_SOURCE_DIR='"$(CURDIR)"' \
+		-x c++ $< -L$(BUILD_DIR) -llilac -Wl,-rpath,$(CURDIR)/$(BUILD_DIR) \
+		-L$(TESTUDO_LIB) -ltestudo -Wl,-rpath,$(TESTUDO_LIB) -o $@
 
 -include $(DEPS)
 
-test: $(BIN) $(TEST_BIN)
-	$(TEST_BIN)
+test: $(BIN) $(TEST_LIB) $(TTD_BINS)
+	bash tests/run_testudo.sh $(TESTUDO) $(TEST_LIB) $(TTD_BINS)
 	bash tests/integration.sh $(BIN)
 	bash tests/header_self_containment.sh
 
-run: all
-	$(BIN) data/function.llc -o $(BUILD_DIR)/output.out
+# `make run` defaults to data/function.llc. A .llc goal (or FILE=) overrides it.
+RUN_GOALS := $(filter-out run,$(MAKECMDGOALS))
+RUN_SOURCE := $(if $(FILE),$(FILE),$(firstword $(filter %.llc,$(RUN_GOALS))))
+RUN_SOURCE := $(if $(RUN_SOURCE),$(RUN_SOURCE),data/function.llc)
+
+# Extra .llc goals after `run` are arguments, not build targets.
+ifneq ($(filter run,$(MAKECMDGOALS)),)
+.PHONY: $(filter %.llc,$(RUN_GOALS))
+$(filter %.llc,$(RUN_GOALS)):
+	@:
+endif
+
+run: build
+	$(BIN) $(RUN_SOURCE) -o $(BUILD_DIR)/output.out || exit $$?; \
+	$(BUILD_DIR)/output.out; status=$$?; echo "program exited with status $$status"
 
 clean:
 	rm -rf $(BUILD_DIR) build-release build-asan build-clang

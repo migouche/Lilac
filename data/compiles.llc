@@ -93,5 +93,5 @@ func is_error (ResultFloat) -> int
 
 func main void -> int
 {
-    main() = is_error(.Ok(0)); // just to test that it works
+    main() = is_error(.Ok(1)); // just to test that it works
 }

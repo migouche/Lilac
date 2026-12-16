@@ -1,0 +1,271 @@
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <string_view>
+
+#include <llvm/IR/BasicBlock.h>
+#include <llvm/IR/Constants.h>
+#include <llvm/IR/Function.h>
+#include <llvm/IR/Module.h>
+#include <llvm/IR/Verifier.h>
+
+#include "AST/ASTValues/astif.h"
+#include "AST/ASTValues/literal.h"
+#include "AST/asttree.h"
+#include "codegen/codegen_context.h"
+#include "compiler/compiler.h"
+#include "lexer/token.h"
+#include "parser/parser.h"
+
+#include <testudo/testudo_lc>
+
+using namespace lilac;
+
+namespace {
+
+std::unique_ptr<Literal> integer_literal(std::string value) {
+  return std::make_unique<Literal>(
+      Token(TokenKind::Literal, std::move(value), SourceLocation{}));
+}
+
+// Test-only node that terminates the current block and yields no value.
+class TerminatingValue final : public ASTValue {
+public:
+  std::ostream& print(std::ostream& os) const override {
+    return os << "<terminate>";
+  }
+
+  llvm::Value* codegen(CodegenContext& context) override {
+    context.builder->CreateUnreachable();
+    return nullptr;
+  }
+};
+
+std::string module_ir(const llvm::Module& module) {
+  std::string text;
+  llvm::raw_string_ostream stream(text);
+  module.print(stream, nullptr);
+  return stream.str();
+}
+
+bool verify_ok(llvm::Module& module) {
+  std::string verify_message;
+  llvm::raw_string_ostream verify_stream(verify_message);
+  return !llvm::verifyModule(module, &verify_stream);
+}
+
+}  // namespace
+
+define_top_test_node("lilac", (codegen_suite, "Codegen"));
+
+define_test(codegen_suite, "if condition is normalized") {
+  auto compiled = compile_source_to_module(
+      "func f int -> int {\n    f(n) = if (n) 1 else 2;\n}\n", "if.llc");
+  check(compiled.has_value())_true();
+  if (!compiled.has_value()) return;
+
+  check(verify_ok(*compiled->module))_true();
+
+  const std::string ir = module_ir(*compiled->module);
+  check(ir.find("icmp ne i32") != std::string::npos)_true();
+}
+
+define_test(codegen_suite, "if branch already terminated") {
+  CodegenContext context;
+  auto* function = llvm::Function::Create(
+      llvm::FunctionType::get(llvm::Type::getInt32Ty(*context.context), false),
+      llvm::Function::ExternalLinkage, "terminating", *context.module);
+  auto* entry = llvm::BasicBlock::Create(*context.context, "entry", function);
+  context.builder->SetInsertPoint(entry);
+
+  ASTIf if_expression(integer_literal("1"),
+                      std::make_unique<TerminatingValue>(),
+                      integer_literal("2"));
+  llvm::Value* result = if_expression.codegen(context);
+  check(result != nullptr)_true();
+  check(context.has_error())_false();
+  if (!result) return;
+
+  context.builder->CreateRet(result);
+  check(verify_ok(*context.module))_true();
+}
+
+define_test(codegen_suite, "phi uses actual predecessors") {
+  auto compiled = compile_source_to_module(
+      "func f int -> int {\n"
+      "    f(n) = if (n) { if (gt(n, 0)) 1 else 2 } else 3;\n"
+      "}\n",
+      "phi.llc");
+  check(compiled.has_value())_true();
+  if (!compiled.has_value()) return;
+
+  check(verify_ok(*compiled->module))_true();
+
+  const std::string ir = module_ir(*compiled->module);
+  check(ir.find("phi i32") != std::string::npos)_true();
+}
+
+define_test(codegen_suite, "empty codomain is diagnostic") {
+  auto compiled = compile_source_to_module(
+      "func f void -> {\n    f() = 1;\n}\n", "codomain.llc");
+  check(compiled.has_value())_false();
+  if (compiled.has_value()) return;
+  check(compiled.error().message.find("codomain") != std::string::npos)_true();
+}
+
+define_test(codegen_suite, "empty domain is diagnostic") {
+  auto compiled = compile_source_to_module(
+      "func f -> int {\n    f() = 1;\n}\n", "domain.llc");
+  check(compiled.has_value())_false();
+  if (compiled.has_value()) return;
+  check(compiled.error().message.find("domain") != std::string::npos)_true();
+}
+
+define_test(codegen_suite, "zero cases is diagnostic") {
+  auto compiled =
+      compile_source_to_module("func f void -> int {\n}\n", "cases.llc");
+  check(compiled.has_value())_false();
+  if (compiled.has_value()) return;
+  check(compiled.error().message.find("case") != std::string::npos)_true();
+}
+
+define_test(codegen_suite, "unknown enum variant is diagnostic") {
+  auto compiled = compile_source_to_module(
+      "func f void -> int {\n    f() = .Nope(1);\n}\n", "enum.llc");
+  check(compiled.has_value())_false();
+  if (compiled.has_value()) return;
+  check(compiled.error().message.find("Nope") != std::string::npos)_true();
+}
+
+define_test(codegen_suite, "top level let becomes global") {
+  auto compiled = compile_source_to_module("let pi = 3;\n", "global.llc");
+  check(compiled.has_value())_true();
+  if (!compiled.has_value()) return;
+
+  const auto* global = compiled->module->getGlobalVariable("pi");
+  check(global != nullptr)_true();
+  if (!global) return;
+  const auto* initializer =
+      llvm::dyn_cast_or_null<llvm::ConstantInt>(global->getInitializer());
+  check(initializer != nullptr)_true();
+  if (!initializer) return;
+  check(initializer->getSExtValue() == 3)_true();
+}
+
+define_test(codegen_suite, "block scope unwinds on failure") {
+  auto tree = parse_source(
+      "func f void -> int {\n"
+      "    f() = { let a = .Nope; 0 };\n"
+      "}\n",
+      "scope.llc");
+  check(tree.has_value())_true();
+  if (!tree.has_value()) return;
+
+  CodegenContext context;
+  const auto initial_depth = context.scope_depth();
+  tree->codegen(context);
+
+  check(context.has_error())_true();
+  check(context.scope_depth() == initial_depth)_true();
+}
+
+define_test(codegen_suite, "wrong call arity is diagnostic") {
+  auto compiled = compile_source_to_module(
+      "func f int -> int {\n    f(a) = sum(a);\n}\n", "arity.llc");
+  check(compiled.has_value())_false();
+  if (compiled.has_value()) return;
+  check(compiled.error().message.find("2 arguments") != std::string::npos)_true();
+}
+
+define_test(codegen_suite, "literal overflow is diagnostic") {
+  auto compiled = compile_source_to_module(
+      "func f void -> int {\n    f() = 999999999999;\n}\n", "overflow.llc");
+  check(compiled.has_value())_false();
+  if (compiled.has_value()) return;
+  check(compiled.error().message.find("range") != std::string::npos)_true();
+}
+
+define_test(codegen_suite, "bool literal pattern matches") {
+  auto compiled = compile_source_to_module(
+      "func f bool -> int {\n"
+      "    f(true) = 1;\n"
+      "    f(false) = 0;\n"
+      "}\n",
+      "boolpat.llc");
+  check(compiled.has_value())_true();
+  if (!compiled.has_value()) return;
+
+  const std::string ir = module_ir(*compiled->module);
+  check(ir.find("icmp eq i1") != std::string::npos)_true();
+}
+
+define_test(codegen_suite, "out of range literal pattern is diagnostic") {
+  auto compiled = compile_source_to_module(
+      "func f int -> int {\n"
+      "    f(999999999999) = 1;\n"
+      "    f(_) = 0;\n"
+      "}\n",
+      "bigpat.llc");
+  check(compiled.has_value())_false();
+  if (compiled.has_value()) return;
+  check(compiled.error().message.find("range") != std::string::npos)_true();
+}
+
+define_test(codegen_suite, "tuple expression is diagnostic") {
+  auto compiled = compile_source_to_module(
+      "func f void -> int {\n    f() = [1, 2];\n}\n", "tuple.llc");
+  check(compiled.has_value())_false();
+  if (compiled.has_value()) return;
+  check(compiled.error().message.find("tuple") != std::string::npos)_true();
+}
+
+define_test(codegen_suite, "duplicate function definition is diagnostic") {
+  auto compiled = compile_source_to_module(
+      "func f void -> int {\n    f() = 1;\n}\n"
+      "func f void -> int {\n    f() = 2;\n}\n",
+      "duplicate.llc");
+  check(compiled.has_value())_false();
+  if (compiled.has_value()) return;
+  check(compiled.error().message.find("duplicate") != std::string::npos)_true();
+}
+
+define_test(codegen_suite, "enum bool payload is converted") {
+  auto compiled = compile_source_to_module(
+      "enum E { Ok(float) }\n"
+      "func g E -> int {\n    g(x) = 0;\n}\n"
+      "func main void -> int {\n    main() = g(.Ok(true));\n}\n",
+      "enumbool.llc");
+  check(compiled.has_value())_true();
+  if (!compiled.has_value()) return;
+
+  check(verify_ok(*compiled->module))_true();
+
+  const std::string ir = module_ir(*compiled->module);
+  check(ir.find("{ i32 0, i32 1 }") != std::string::npos)_true();
+  check(ir.find("i1 true") == std::string::npos)_true();
+}
+
+define_test(codegen_suite, "enum float payload is diagnostic") {
+  auto compiled = compile_source_to_module(
+      "enum E { Ok(float) }\n"
+      "func make float -> E {\n    make(x) = .Ok(x);\n}\n",
+      "enumfloat.llc");
+  check(compiled.has_value())_false();
+  if (compiled.has_value()) return;
+  check(compiled.error().message.find("payload") != std::string::npos)_true();
+}
+
+define_test(codegen_suite, "if both branches terminate is diagnostic") {
+  CodegenContext context;
+  auto* function = llvm::Function::Create(
+      llvm::FunctionType::get(llvm::Type::getInt32Ty(*context.context), false),
+      llvm::Function::ExternalLinkage, "both_terminate", *context.module);
+  auto* entry = llvm::BasicBlock::Create(*context.context, "entry", function);
+  context.builder->SetInsertPoint(entry);
+
+  ASTIf if_expression(integer_literal("1"),
+                      std::make_unique<TerminatingValue>(),
+                      std::make_unique<TerminatingValue>());
+  check(if_expression.codegen(context) == nullptr)_true();
+  check(context.has_error())_true();
+}

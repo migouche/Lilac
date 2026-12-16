@@ -1,0 +1,35 @@
+#include <testudo/testudo_lc>
+
+#include <filesystem>
+#include <string>
+
+#include "compiler/settings.h"
+#include "core/diagnostic.h"
+
+define_top_test_node("lilac", (diagnostic, "Diagnostic"));
+
+define_test(diagnostic, "formats file line column severity and message") {
+  const lilac::Diagnostic diag{
+      lilac::Severity::Error,
+      {"x.llc", 2, 5},
+      "boom",
+  };
+
+  check(diag.to_string() == "x.llc:2:5: error: boom")_true();
+}
+
+define_test(diagnostic, "source location defaults to one one") {
+  const lilac::SourceLocation location;
+  check(location.line == 1u)_true();
+  check(location.column == 1u)_true();
+  check(location.file.empty())_true();
+}
+
+define_test(diagnostic, "compiler option defaults") {
+  const lilac::CompilerOptions options;
+  check(options.output == std::filesystem::path{"a.out"})_true();
+  check(options.optimization_level == 0u)_true();
+  check(options.emit == lilac::EmitKind::Executable)_true();
+  check(options.debug == false)_true();
+  check(options.verify == true)_true();
+}

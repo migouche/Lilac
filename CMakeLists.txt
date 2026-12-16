@@ -121,24 +121,86 @@ set_target_properties(lilac PROPERTIES
 install(TARGETS lilac RUNTIME DESTINATION bin)
 
 # ---------------------------------------------------------------------------
-# Tests
+# Tests (Testudo + integration script)
 # ---------------------------------------------------------------------------
 if(LILAC_BUILD_TESTS)
     enable_testing()
-    find_package(GTest 1.18 REQUIRED)
 
-    file(GLOB_RECURSE LILAC_TEST_SOURCES CONFIGURE_DEPENDS tests/unit/*.cpp)
-    add_executable(lilac_tests ${LILAC_TEST_SOURCES})
-    target_link_libraries(lilac_tests PRIVATE Lilac::Core GTest::gtest_main)
-    target_compile_definitions(lilac_tests PRIVATE
-        LILAC_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
-    lilac_set_warnings(lilac_tests)
-    set_target_properties(lilac_tests PROPERTIES
-        RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin
-    )
+    find_program(TESTUDO_EXECUTABLE NAMES testudo
+        HINTS "$ENV{HOME}/local/bin" "/usr/local/bin")
+    if(NOT TESTUDO_EXECUTABLE)
+        message(FATAL_ERROR "testudo not found; install it (~/local/bin) or set TESTUDO_EXECUTABLE")
+    endif()
+    find_path(TESTUDO_INCLUDE_DIR testudo/testudo_lc
+        HINTS "$ENV{HOME}/local/include" "/usr/local/include")
+    find_library(TESTUDO_LIBRARY NAMES testudo
+        HINTS "$ENV{HOME}/local/lib" "/usr/local/lib")
+    if(NOT TESTUDO_INCLUDE_DIR OR NOT TESTUDO_LIBRARY)
+        message(FATAL_ERROR "Testudo headers/library not found under ~/local or /usr/local")
+    endif()
+    get_filename_component(TESTUDO_LIBRARY_DIR "${TESTUDO_LIBRARY}" DIRECTORY)
 
-    include(GoogleTest)
-    gtest_discover_tests(lilac_tests DISCOVERY_TIMEOUT 30)
+    # Testudo loads .ttb tests as shared objects that resolve symbols against
+    # a shared lilac library.
+    add_library(lilac_testlib SHARED ${LILAC_LIB_SOURCES})
+    target_include_directories(lilac_testlib
+        PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include ${CMAKE_CURRENT_SOURCE_DIR}/libs)
+    target_compile_features(lilac_testlib PUBLIC cxx_std_23)
+    target_compile_definitions(lilac_testlib PUBLIC LLVM_DISABLE_EXP_DEBUGINFO_ITERATORS)
+    if(LILAC_DEBUG_MODE)
+        target_compile_definitions(lilac_testlib PUBLIC LILAC_DEBUG_MODE)
+    endif()
+    target_link_libraries(lilac_testlib PUBLIC LLVM clang-cpp)
+    lilac_set_warnings(lilac_testlib)
+    set_target_properties(lilac_testlib PROPERTIES
+        OUTPUT_NAME lilac
+        LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
+    if(LILAC_ENABLE_SANITIZERS)
+        target_compile_options(lilac_testlib PUBLIC ${LILAC_SANITIZER_FLAGS})
+        target_link_options(lilac_testlib PUBLIC ${LILAC_SANITIZER_FLAGS})
+    endif()
+
+    file(GLOB_RECURSE LILAC_TTD_SOURCES CONFIGURE_DEPENDS tests/testudo/*.ttd)
+    set(LILAC_TTDS "")
+    # LLVM compile flags (strip std/exception flags that conflict with our build).
+    execute_process(COMMAND llvm-config --cxxflags
+        OUTPUT_VARIABLE _LLVM_CXXFLAGS_RAW OUTPUT_STRIP_TRAILING_WHITESPACE)
+    separate_arguments(_LLVM_CXXFLAGS NATIVE_COMMAND "${_LLVM_CXXFLAGS_RAW}")
+    list(FILTER _LLVM_CXXFLAGS EXCLUDE REGEX "^-std=")
+    list(FILTER _LLVM_CXXFLAGS EXCLUDE REGEX "^-fno-exceptions$")
+    set(_TTD_CXXFLAGS -std=c++23 -fexceptions -fPIC -shared ${_LLVM_CXXFLAGS})
+
+    foreach(TTD ${LILAC_TTD_SOURCES})
+        file(RELATIVE_PATH TTD_REL "${CMAKE_CURRENT_SOURCE_DIR}" "${TTD}")
+        string(REGEX REPLACE "\\.ttd$" ".ttb" TTB_REL "${TTD_REL}")
+        set(TTB "${CMAKE_CURRENT_BINARY_DIR}/${TTB_REL}")
+        get_filename_component(TTB_DIR "${TTB}" DIRECTORY)
+        add_custom_command(
+            OUTPUT "${TTB}"
+            COMMAND ${CMAKE_COMMAND} -E make_directory "${TTB_DIR}"
+            COMMAND ${CMAKE_CXX_COMPILER} ${_TTD_CXXFLAGS}
+                -I${CMAKE_CURRENT_SOURCE_DIR}/include
+                -I${CMAKE_CURRENT_SOURCE_DIR}/libs
+                -I${TESTUDO_INCLUDE_DIR}
+                -DLLVM_DISABLE_EXP_DEBUGINFO_ITERATORS
+                -DLILAC_SOURCE_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}\"
+                -x c++ "${TTD}" -L$<TARGET_FILE_DIR:lilac_testlib> -llilac
+                -Wl,-rpath,$<TARGET_FILE_DIR:lilac_testlib>
+                -L${TESTUDO_LIBRARY_DIR} -ltestudo
+                -o "${TTB}"
+            DEPENDS "${TTD}" lilac_testlib
+            VERBATIM
+            COMMAND_EXPAND_LISTS)
+        list(APPEND LILAC_TTDS "${TTB}")
+    endforeach()
+
+    add_custom_target(lilac_testudo ALL DEPENDS ${LILAC_TTDS})
+
+    add_test(NAME testudo
+        COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/run_testudo.sh
+            ${TESTUDO_EXECUTABLE} $<TARGET_FILE:lilac_testlib> ${LILAC_TTDS})
+    set_tests_properties(testudo PROPERTIES
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
 
     add_test(NAME integration
         COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/integration.sh $<TARGET_FILE:lilac>)

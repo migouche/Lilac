@@ -96,7 +96,7 @@ done:
 
 ```sh
 llvm-config --version                 # must report 23.x
-make -j24 test                        # GTest + integration + headers
+make -j24 test                        # Testudo + integration + headers
 cmake --preset debug
 cmake --build --preset debug -j24
 ctest --preset debug --output-on-failure

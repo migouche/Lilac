@@ -1,0 +1,160 @@
+#include <testudo/testudo_lc>
+
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+#include <string>
+#include <variant>
+
+#include "AST/astdefinition.h"
+#include "AST/asttree.h"
+#include "AST/enumdeclaration.h"
+#include "AST/functiondeclaration.h"
+#include "compiler/compiler.h"
+
+using namespace lilac;
+
+namespace {
+
+using TopLevel = ASTTree::TopLevelDeclaration;
+
+std::string read_file(const std::filesystem::path& path) {
+  std::ifstream input(path, std::ios::binary);
+  std::ostringstream buffer;
+  buffer << input.rdbuf();
+  return buffer.str();
+}
+
+std::string source_root() { return LILAC_SOURCE_DIR; }
+
+}  // namespace
+
+define_top_test_node("lilac", (parser_suite, "Parser"));
+
+define_test(parser_suite, "one case function") {
+  auto tree = parse_source("func five void -> int\n{\n    five() = 5;\n}\n",
+                           "one.llc");
+
+  check(tree.has_value())_true();
+  check(tree->size() == 1u)_true();
+  check(std::holds_alternative<std::unique_ptr<FunctionDeclaration>>(
+            tree->at(0)))_true();
+}
+
+define_test(parser_suite, "multi case pattern function") {
+  auto tree = parse_source(
+      "func avg int, int -> int\n"
+      "{\n"
+      "    avg(a, 0) = div(a, 2);\n"
+      "    avg(a, b) = div(sum(a, b), 2);\n"
+      "}\n",
+      "avg.llc");
+
+  check(tree.has_value())_true();
+  check(tree->size() == 1u)_true();
+  check(std::holds_alternative<std::unique_ptr<FunctionDeclaration>>(
+            tree->at(0)))_true();
+}
+
+define_test(parser_suite, "enum declaration") {
+  auto tree =
+      parse_source("enum ResultFloat { Error, Ok(float) }\n", "enum.llc");
+
+  check(tree.has_value())_true();
+  check(tree->size() == 1u)_true();
+  check(std::holds_alternative<std::unique_ptr<EnumDeclaration>>(
+            tree->at(0)))_true();
+}
+
+define_test(parser_suite, "top level let") {
+  auto tree = parse_source("let pi = 3;\n", "let.llc");
+
+  check(tree.has_value())_true();
+  check(tree->size() == 1u)_true();
+  check(std::holds_alternative<std::unique_ptr<ASTDefinition>>(
+            tree->at(0)))_true();
+}
+
+define_test(parser_suite, "block let tuple and if") {
+  auto tree = parse_source(
+      "func main void -> int\n"
+      "{\n"
+      "    main() = {\n"
+      "        let pair = [1, 2];\n"
+      "        if (is_zero(0)) 1 else 2\n"
+      "    };\n"
+      "}\n",
+      "block.llc");
+
+  check(tree.has_value())_true();
+  check(tree->size() == 1u)_true();
+}
+
+define_test(parser_suite, "enum payload patterns") {
+  auto tree = parse_source(
+      "enum ResultFloat { Error, Ok(float) }\n"
+      "\n"
+      "func is_error (ResultFloat) -> int\n"
+      "{\n"
+      "    is_error(.Error) = 1;\n"
+      "    is_error(.Ok(n)) = n;\n"
+      "}\n",
+      "payload.llc");
+
+  check(tree.has_value())_true();
+  check(tree->size() == 2u)_true();
+}
+
+define_test(parser_suite, "missing semicolon is diagnostic") {
+  auto tree =
+      parse_source("func five void -> int\n{\n    five() = 5\n}\n",
+                   "missing_semicolon.llc");
+
+  check(tree.has_value())_false();
+  check(tree.error().severity == Severity::Error)_true();
+  check(tree.error().location.file == "missing_semicolon.llc")_true();
+  check(tree.error().location.line == 4u)_true();
+  check(tree.error().message.empty())_false();
+}
+
+define_test(parser_suite, "missing paren is diagnostic") {
+  auto tree = parse_source(
+      "func main int -> int\n{\n    main(a = a;\n}\n", "missing_paren.llc");
+
+  check(tree.has_value())_false();
+  check(tree.error().severity == Severity::Error)_true();
+  check(tree.error().location.file == "missing_paren.llc")_true();
+  check(tree.error().location.line >= 3u)_true();
+  check(tree.error().message.empty())_false();
+}
+
+define_test(parser_suite, "unknown variable is diagnostic") {
+  auto tree = parse_source("func broken void -> int\n{\n    mystery;\n}\n",
+                           "unknown_variable.llc");
+
+  check(tree.has_value())_false();
+  check(tree.error().location.file == "unknown_variable.llc")_true();
+  check(tree.error().location.line == 3u)_true();
+  check(tree.error().message.find("mystery") != std::string::npos)_true();
+}
+
+define_test(parser_suite, "unknown top level token is diagnostic") {
+  auto tree = parse_source("nonsense\n", "top_level.llc");
+
+  check(tree.has_value())_false();
+  check(tree.error().location.file == "top_level.llc")_true();
+  check(tree.error().location.line == 1u)_true();
+  check(tree.error().message.find("nonsense") != std::string::npos)_true();
+}
+
+define_test(parser_suite, "compiles example file") {
+  const auto path = std::filesystem::path(source_root()) / "data" /
+                    "compiles.llc";
+  const std::string source = read_file(path);
+  check(source.empty())_false();
+
+  auto tree = parse_source(source, path.string());
+
+  check(tree.has_value())_true();
+  check(tree->size() >= 10u)_true();
+}

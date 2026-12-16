@@ -35,9 +35,10 @@ make -j24 test
 make SANITIZE=1 -j24 test
 ```
 
-`make test` runs the GTest unit suite, the end-to-end integration script, and
+`make test` runs the Testudo unit suite, the end-to-end integration script, and
 the header self-containment check. No change is complete until those pass (or
-the CMake/CTest equivalents).
+the CMake/CTest equivalents). Testudo lives at `~/local/bin/testudo`; the CMake
+build also accepts `TESTUDO_EXECUTABLE` and Make accepts `TESTUDO`.
 
 ## Architecture map
 
@@ -49,7 +50,7 @@ the CMake/CTest equivalents).
 | `include/codegen/`, `src/codegen/` | `CodegenContext` (owns `LLVMContext`, `Module`, `IRBuilder`, scopes, enums) and builtin lowering. |
 | `include/compiler/`, `src/compiler/` | Driver: parse/lower all inputs, verify, optimize with the new PM, emit object/assembly/IR, and link with the Clang driver. |
 | `src/main.cpp` | CLI11 front end. The only place that prints user-facing diagnostics. |
-| `tests/unit/` | GTest suites (lexer, parser, AST, codegen, driver options). |
+| `tests/testudo/` | Testudo `.ttd` suites (diagnostics, lexer, parser, codegen, builtins), compiled to `.ttb` modules. |
 | `tests/integration.sh` | Compiles and **runs** the fixtures in `data/`, checks `--emit-llvm`, `-c`, `-S`, `-p`, and diagnostics. |
 | `data/` | Language fixtures and the behavioral contract (`compiles.llc` → 0, `function.llc` → 3, `enum.llc` → 0). |
 

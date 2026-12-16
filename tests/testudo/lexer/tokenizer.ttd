@@ -1,0 +1,152 @@
+#include <testudo/testudo_lc>
+
+#include <filesystem>
+#include <fstream>
+#include <string>
+#include <string_view>
+#include <system_error>
+#include <vector>
+
+#include "lexer/token.h"
+#include "lexer/tokenizer.h"
+
+using namespace lilac;
+
+namespace {
+
+std::vector<Token> lex_all(std::string_view source) {
+  Tokenizer tokenizer(source, "test.llc");
+  std::vector<Token> tokens;
+  while (auto token = tokenizer.next()) {
+    tokens.push_back(std::move(*token));
+  }
+  return tokens;
+}
+
+}  // namespace
+
+define_top_test_node("lilac.lexer", (tokenizer_suite, "Tokenizer"));
+
+define_test(tokenizer_suite, "function declaration") {
+  const auto tokens = lex_all(
+      "func plus_one int -> int { plus_one(n) = +(n, 1); }");
+
+  const std::vector<TokenKind> expected = {
+      TokenKind::Keyword,    TokenKind::Identifier, TokenKind::Identifier,
+      TokenKind::Arrow,      TokenKind::Identifier, TokenKind::LeftBrace,
+      TokenKind::Identifier, TokenKind::LeftParen,  TokenKind::Identifier,
+      TokenKind::RightParen, TokenKind::Equal,      TokenKind::Plus,
+      TokenKind::LeftParen,  TokenKind::Identifier, TokenKind::Comma,
+      TokenKind::Literal,    TokenKind::RightParen, TokenKind::Semicolon,
+      TokenKind::RightBrace,
+  };
+
+  check(tokens.size() == expected.size())_true();
+  for (std::size_t i = 0; i < expected.size(); ++i) {
+    check(tokens[i].kind == expected[i])_true();
+  }
+
+  check(tokens[0].text == "func")_true();
+  check(tokens[1].text == "plus_one")_true();
+  check(tokens[3].text == "->")_true();
+  check(tokens[15].text == "1")_true();
+}
+
+define_test(tokenizer_suite, "maximal munch") {
+  const auto tokens = lex_all(">= == -> && <<= >>= ||= !=");
+
+  const std::vector<TokenKind> expected = {
+      TokenKind::GreaterEqual,
+      TokenKind::EqualEqual,
+      TokenKind::Arrow,
+      TokenKind::AmpersandAmpersand,
+      TokenKind::LessLessEqual,
+      TokenKind::GreaterGreaterEqual,
+      TokenKind::PipePipeEqual,
+      TokenKind::BangEqual,
+  };
+
+  check(tokens.size() == expected.size())_true();
+  for (std::size_t i = 0; i < expected.size(); ++i) {
+    check(tokens[i].kind == expected[i])_true();
+  }
+}
+
+define_test(tokenizer_suite, "comments and locations") {
+  const auto tokens = lex_all("// a comment\nlet x = 1;");
+
+  check(tokens.size() == 5u)_true();
+  check(tokens[0].kind == TokenKind::Keyword)_true();
+  check(tokens[0].text == "let")_true();
+  check(tokens[0].location.line == 2u)_true();
+  check(tokens[0].location.column == 1u)_true();
+
+  check(tokens[1].kind == TokenKind::Identifier)_true();
+  check(tokens[1].text == "x")_true();
+  check(tokens[1].location.column == 5u)_true();
+
+  check(tokens[2].kind == TokenKind::Equal)_true();
+  check(tokens[2].location.column == 7u)_true();
+
+  check(tokens[3].kind == TokenKind::Literal)_true();
+  check(tokens[3].text == "1")_true();
+  check(tokens[3].location.column == 9u)_true();
+
+  check(tokens[4].kind == TokenKind::Semicolon)_true();
+  check(tokens[4].location.column == 10u)_true();
+}
+
+define_test(tokenizer_suite, "unknown character is diagnostic") {
+  Tokenizer tokenizer("@", "broken.llc");
+  auto token = tokenizer.next();
+
+  check(token.has_value())_false();
+  check(token.error().severity == Severity::Error)_true();
+  check(token.error().location.file == "broken.llc")_true();
+  check(token.error().location.line == 1u)_true();
+  check(token.error().location.column == 1u)_true();
+  check(token.error().message.find('@') != std::string::npos)_true();
+}
+
+define_test(tokenizer_suite, "peek does not consume") {
+  Tokenizer tokenizer("a b", "peek.llc");
+
+  check(tokenizer.peek() != nullptr)_true();
+  check(tokenizer.peek()->text == "a")_true();
+  check(tokenizer.peek(1) != nullptr)_true();
+  check(tokenizer.peek(1)->text == "b")_true();
+  check(tokenizer.peek(2) == nullptr)_true();
+
+  auto first = tokenizer.next();
+  check(first.has_value())_true();
+  check(first->text == "a")_true();
+  check(tokenizer.peek()->text == "b")_true();
+}
+
+define_test(tokenizer_suite, "end of input is diagnostic") {
+  Tokenizer tokenizer("a", "eof.llc");
+  check(tokenizer.next().has_value())_true();
+  check(tokenizer.next().has_value())_false();
+  check(tokenizer.peek() == nullptr)_true();
+}
+
+define_test(tokenizer_suite, "reads file from path") {
+  const auto path =
+      std::filesystem::temp_directory_path() / "lilac-tokenizer-test.llc";
+  {
+    std::ofstream out(path);
+    out << "let x = 1;";
+  }
+
+  Tokenizer tokenizer(path.string());
+  std::vector<Token> tokens;
+  while (auto token = tokenizer.next()) {
+    tokens.push_back(std::move(*token));
+  }
+  std::error_code ec;
+  std::filesystem::remove(path, ec);
+
+  check(tokens.size() == 5u)_true();
+  check(tokens[0].text == "let")_true();
+  check(tokens[3].text == "1")_true();
+}
