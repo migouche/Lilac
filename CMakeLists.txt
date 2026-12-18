@@ -126,12 +126,19 @@ install(TARGETS lilac RUNTIME DESTINATION bin)
 if(LILAC_BUILD_TESTS)
     enable_testing()
 
-    # Testudo is built from source (portable, no ~/local install). Pin the ref.
-    include(FetchContent)
-    FetchContent_Declare(testudo
-        GIT_REPOSITORY https://github.com/migouche/testudo-actiones.git
-        GIT_TAG        v2)
-    FetchContent_MakeAvailable(testudo)
+    # Use a pre-built/provided Testudo when available (e.g. CI action), else
+    # build it from source (portable, no install). Pin the ref for reproducibility.
+    find_package(Testudo CONFIG QUIET)
+    if(NOT Testudo_FOUND)
+        include(FetchContent)
+        FetchContent_Declare(testudo
+            GIT_REPOSITORY https://github.com/migouche/testudo-actiones.git
+            GIT_TAG        v2)
+        FetchContent_MakeAvailable(testudo)
+    endif()
+    if(NOT COMMAND testudo_add_tests)
+        include(${testudo_SOURCE_DIR}/cmake/TestudoAddTests.cmake)
+    endif()
 
     # Testudo loads .ttb tests as shared objects that resolve symbols against
     # a shared lilac library.
