@@ -93,10 +93,14 @@ $(OBJ_DIR)/tests/%.ttb: tests/%.ttd $(TEST_LIB)
 
 -include $(DEPS)
 
-test: $(BIN) $(TEST_LIB) $(TTD_BINS)
-	bash tests/run_testudo.sh $(TESTUDO) $(TEST_LIB) $(TTD_BINS)
-	bash tests/integration.sh $(BIN)
-	bash tests/header_self_containment.sh
+CMAKE ?= cmake
+CTEST ?= ctest
+CMAKE_BUILD_DIR ?= $(BUILD_DIR)
+
+test:
+	$(CMAKE) -S . -B $(CMAKE_BUILD_DIR) -DCMAKE_BUILD_TYPE=Debug -DLILAC_BUILD_TESTS=ON
+	$(CMAKE) --build $(CMAKE_BUILD_DIR) -j
+	$(CTEST) --test-dir $(CMAKE_BUILD_DIR) -V
 
 # `make run` defaults to data/function.llc. A .llc goal (or FILE=) overrides it.
 RUN_GOALS := $(filter-out run,$(MAKECMDGOALS))

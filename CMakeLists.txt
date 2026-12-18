@@ -126,19 +126,12 @@ install(TARGETS lilac RUNTIME DESTINATION bin)
 if(LILAC_BUILD_TESTS)
     enable_testing()
 
-    find_program(TESTUDO_EXECUTABLE NAMES testudo
-        HINTS "$ENV{HOME}/local/bin" "/usr/local/bin")
-    if(NOT TESTUDO_EXECUTABLE)
-        message(FATAL_ERROR "testudo not found; install it (~/local/bin) or set TESTUDO_EXECUTABLE")
-    endif()
-    find_path(TESTUDO_INCLUDE_DIR testudo/testudo_lc
-        HINTS "$ENV{HOME}/local/include" "/usr/local/include")
-    find_library(TESTUDO_LIBRARY NAMES testudo
-        HINTS "$ENV{HOME}/local/lib" "/usr/local/lib")
-    if(NOT TESTUDO_INCLUDE_DIR OR NOT TESTUDO_LIBRARY)
-        message(FATAL_ERROR "Testudo headers/library not found under ~/local or /usr/local")
-    endif()
-    get_filename_component(TESTUDO_LIBRARY_DIR "${TESTUDO_LIBRARY}" DIRECTORY)
+    # Testudo is built from source (portable, no ~/local install). Pin the ref.
+    include(FetchContent)
+    FetchContent_Declare(testudo
+        GIT_REPOSITORY https://github.com/migouche/testudo-actiones.git
+        GIT_TAG        v2)
+    FetchContent_MakeAvailable(testudo)
 
     # Testudo loads .ttb tests as shared objects that resolve symbols against
     # a shared lilac library.
@@ -161,45 +154,25 @@ if(LILAC_BUILD_TESTS)
     endif()
 
     file(GLOB_RECURSE LILAC_TTD_SOURCES CONFIGURE_DEPENDS tests/testudo/*.ttd)
-    set(LILAC_TTDS "")
+
     # LLVM compile flags (strip std/exception flags that conflict with our build).
     execute_process(COMMAND llvm-config --cxxflags
         OUTPUT_VARIABLE _LLVM_CXXFLAGS_RAW OUTPUT_STRIP_TRAILING_WHITESPACE)
     separate_arguments(_LLVM_CXXFLAGS NATIVE_COMMAND "${_LLVM_CXXFLAGS_RAW}")
     list(FILTER _LLVM_CXXFLAGS EXCLUDE REGEX "^-std=")
     list(FILTER _LLVM_CXXFLAGS EXCLUDE REGEX "^-fno-exceptions$")
-    set(_TTD_CXXFLAGS -std=c++23 -fexceptions -fPIC -shared ${_LLVM_CXXFLAGS})
 
-    foreach(TTD ${LILAC_TTD_SOURCES})
-        file(RELATIVE_PATH TTD_REL "${CMAKE_CURRENT_SOURCE_DIR}" "${TTD}")
-        string(REGEX REPLACE "\\.ttd$" ".ttb" TTB_REL "${TTD_REL}")
-        set(TTB "${CMAKE_CURRENT_BINARY_DIR}/${TTB_REL}")
-        get_filename_component(TTB_DIR "${TTB}" DIRECTORY)
-        add_custom_command(
-            OUTPUT "${TTB}"
-            COMMAND ${CMAKE_COMMAND} -E make_directory "${TTB_DIR}"
-            COMMAND ${CMAKE_CXX_COMPILER} ${_TTD_CXXFLAGS}
-                -I${CMAKE_CURRENT_SOURCE_DIR}/include
-                -I${CMAKE_CURRENT_SOURCE_DIR}/libs
-                -I${TESTUDO_INCLUDE_DIR}
-                -DLLVM_DISABLE_EXP_DEBUGINFO_ITERATORS
-                -DLILAC_SOURCE_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}\"
-                -x c++ "${TTD}" -L$<TARGET_FILE_DIR:lilac_testlib> -llilac
-                -Wl,-rpath,$<TARGET_FILE_DIR:lilac_testlib>
-                -L${TESTUDO_LIBRARY_DIR} -ltestudo
-                -o "${TTB}"
-            DEPENDS "${TTD}" lilac_testlib
-            VERBATIM
-            COMMAND_EXPAND_LISTS)
-        list(APPEND LILAC_TTDS "${TTB}")
-    endforeach()
-
-    add_custom_target(lilac_testudo ALL DEPENDS ${LILAC_TTDS})
-
-    add_test(NAME testudo
-        COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/run_testudo.sh
-            ${TESTUDO_EXECUTABLE} $<TARGET_FILE:lilac_testlib> ${LILAC_TTDS})
-    set_tests_properties(testudo PROPERTIES
+    include(${testudo_SOURCE_DIR}/cmake/TestudoAddTests.cmake)
+    testudo_add_tests(
+        NAME testudo
+        SOURCES ${LILAC_TTD_SOURCES}
+        LINK lilac_testlib
+        INCLUDE_DIRS ${CMAKE_CURRENT_SOURCE_DIR}/include ${CMAKE_CURRENT_SOURCE_DIR}/libs
+        COMPILE_OPTIONS ${_LLVM_CXXFLAGS}
+        COMPILE_DEFINITIONS
+            LLVM_DISABLE_EXP_DEBUGINFO_ITERATORS
+            LILAC_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
+        CXX_STANDARD 23
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
 
     add_test(NAME integration
