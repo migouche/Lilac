@@ -29,8 +29,10 @@ Lilac is a personal project built to explore how a real compiler comes together 
 - [CMake](https://cmake.org/) **3.24 or newer** and a generator such as Ninja
 - **LLVM and Clang 23.x** with CMake package config files available to
   `find_package()` (the build rejects any other major version)
-- [GoogleTest](https://github.com/google/googletest) 1.18 for the unit suite
-- Optional: GNU Make, for the self-contained `llvm-config` build path
+- [Testudo](https://github.com/mgcuadrado/testudo) for the in-process unit
+  suites (binary at `~/local/bin/testudo`, headers at `~/local/include`, library
+  at `~/local/lib`; see [Testing](#testing))
+- Optional: GNU Make, for the convenience build/run path below
 
 ## Building
 
@@ -51,17 +53,31 @@ cmake --build --preset release -j24
 ctest --preset release --output-on-failure
 ```
 
-A standalone Makefile is also provided for environments where invoking CMake is
-inconvenient. It reads `llvm-config` directly, rejects LLVM versions other than
-23.x, and uses the same `build/bin/lilac` output path:
+### Makefile shortcut
+
+The Makefile is a convenience layer over the same compiler. It reads
+`llvm-config` directly, rejects LLVM versions other than 23.x, and puts the
+binary at the same `build/bin/lilac` path. It also compiles and runs Lilac
+programs for you:
 
 ```bash
-make -j24
-make -j24 test
-make SANITIZE=1 -j24 test
+make build                    # build the compiler
+make run                      # compile and run data/function.llc
+make run data/compiles.llc    # compile and run a specific file
+make run FILE=data/enum.llc   # same thing, as a variable
+make test                     # Testudo + integration + header check
+make SANITIZE=1 -j24 test     # same, with ASan + UBSan
+make clean                    # remove all build directories
 ```
 
+`make run` compiles the chosen `.llc` into `build/output.out`, executes it, and
+prints `program exited with status N`. A compilation error stops Make with a
+nonzero status; a nonzero status from the program itself is only reported,
+because some fixtures return a value by design (`data/function.llc` returns 3).
+
 ## Usage
+
+The raw compiler commands behind `make run` are:
 
 ```bash
 # Compile to a native executable and run it
