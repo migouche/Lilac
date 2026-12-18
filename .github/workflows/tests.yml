@@ -1,0 +1,45 @@
+name: Tests
+
+on:
+  push:
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install LLVM/Clang 23
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y wget gnupg lsb-release software-properties-common
+          wget -qO- https://apt.llvm.org/llvm.sh | sudo bash -s -- 23
+          sudo apt-get install -y \
+            llvm-23 llvm-23-dev llvm-23-tools \
+            clang-23 libclang-23-dev \
+            libpolly-23-dev
+          echo "/usr/lib/llvm-23/bin" >> "$GITHUB_PATH"
+
+      - name: Setup Testudo
+        id: testudo
+        uses: migouche/testudo-actiones@v2
+
+      - name: Configure
+        shell: bash
+        run: |
+          cmake -S . -B build \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DLILAC_BUILD_TESTS=ON \
+            -DFETCHCONTENT_SOURCE_DIR_TESTUDO=${{ steps.testudo.outputs.source-dir }}
+
+      - name: Build
+        shell: bash
+        run: cmake --build build -j"$(nproc)"
+
+      - name: Run all tests
+        shell: bash
+        run: ctest --test-dir build --output-on-failure -V
