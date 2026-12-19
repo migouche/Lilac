@@ -20,6 +20,8 @@ message(STATUS "Found LLVM ${LLVM_VERSION_STRING}")
 message(STATUS "Using LLVMConfig.cmake in: ${LLVM_DIR}")
 message(STATUS "Using ClangConfig.cmake in: ${Clang_DIR}")
 
+separate_arguments(LLVM_DEFINITIONS_LIST NATIVE_COMMAND ${LLVM_DEFINITIONS})
+
 # ---------------------------------------------------------------------------
 # Project-wide settings
 # ---------------------------------------------------------------------------
@@ -93,10 +95,11 @@ target_include_directories(lilac_core
     PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}/include
         ${CMAKE_CURRENT_SOURCE_DIR}/libs
+        ${LLVM_INCLUDE_DIRS}
 )
 
 target_compile_features(lilac_core PUBLIC cxx_std_23)
-target_compile_definitions(lilac_core PUBLIC LLVM_DISABLE_EXP_DEBUGINFO_ITERATORS)
+target_compile_definitions(lilac_core PUBLIC LLVM_DISABLE_EXP_DEBUGINFO_ITERATORS ${LLVM_DEFINITIONS_LIST})
 
 if(LILAC_DEBUG_MODE)
     target_compile_definitions(lilac_core PUBLIC LILAC_DEBUG_MODE)
@@ -144,9 +147,9 @@ if(LILAC_BUILD_TESTS)
     # a shared lilac library.
     add_library(lilac_testlib SHARED ${LILAC_LIB_SOURCES})
     target_include_directories(lilac_testlib
-        PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include ${CMAKE_CURRENT_SOURCE_DIR}/libs)
+        PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include ${CMAKE_CURRENT_SOURCE_DIR}/libs ${LLVM_INCLUDE_DIRS})
     target_compile_features(lilac_testlib PUBLIC cxx_std_23)
-    target_compile_definitions(lilac_testlib PUBLIC LLVM_DISABLE_EXP_DEBUGINFO_ITERATORS)
+    target_compile_definitions(lilac_testlib PUBLIC LLVM_DISABLE_EXP_DEBUGINFO_ITERATORS ${LLVM_DEFINITIONS_LIST})
     if(LILAC_DEBUG_MODE)
         target_compile_definitions(lilac_testlib PUBLIC LILAC_DEBUG_MODE)
     endif()

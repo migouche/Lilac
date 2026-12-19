@@ -31,9 +31,14 @@ jobs:
       - name: Configure
         shell: bash
         run: |
+          set -euo pipefail
+          LLVM_CMAKE_DIR="$(llvm-config-23 --cmakedir)"
+          CLANG_CMAKE_DIR="$(dirname "$LLVM_CMAKE_DIR")/clang"
           cmake -S . -B build \
             -DCMAKE_BUILD_TYPE=Debug \
             -DLILAC_BUILD_TESTS=ON \
+            -DLLVM_DIR="$LLVM_CMAKE_DIR" \
+            -DClang_DIR="$CLANG_CMAKE_DIR" \
             -DFETCHCONTENT_SOURCE_DIR_TESTUDO=${{ steps.testudo.outputs.source-dir }}
 
       - name: Build
